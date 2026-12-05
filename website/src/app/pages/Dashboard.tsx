@@ -573,7 +573,7 @@ export function Dashboard() {
       color: "text-pink-400",
     },
     {
-      label: "Reach (30 days)",
+      label: "Accounts Reached (30 days)",
       value: totalReach !== null ? formatNumber(totalReach) : "—",
       change: instagramAccount ? "Live" : "Offline",
       icon: Eye,
@@ -581,7 +581,8 @@ export function Dashboard() {
     },
     {
       label: "Paid Collabs",
-      value: activeCampaigns.length.toString(),
+      // Every reel is a paid collaboration, so the reel count from Meta is the collab count.
+      value: typeof instagramAccount?.reelsCount === "number" ? instagramAccount.reelsCount.toLocaleString("en-IN") : "—",
       change: instagramAccount ? "Live" : "Offline",
       icon: DollarSign,
       color: "text-yellow-400",
