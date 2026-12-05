@@ -1,17 +1,25 @@
 import { motion } from "motion/react";
 import { Star, Quote } from "lucide-react";
-import { PublicTestimonial } from "@/lib/content";
+import type { InstagramStats, PublicTestimonial } from "@/lib/content";
 import { ImageWithFallback } from "../figma/ImageWithFallback";
 
 type TestimonialsSectionProps = {
   testimonials: PublicTestimonial[];
+  stats?: InstagramStats | null;
 };
 
 const fallbackAvatar =
   "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop";
 
-export function TestimonialsSection({ testimonials }: TestimonialsSectionProps) {
+export function TestimonialsSection({ testimonials, stats }: TestimonialsSectionProps) {
+  // Every reel is a paid collaboration, so the reel count from Meta is the brand count.
+  const brands = typeof stats?.reelsCount === "number" ? stats.reelsCount.toLocaleString("en-IN") : null;
   const visibleTestimonials = testimonials.slice(0, 6);
+  // Average of the published ratings (admin-approved client reviews + testimonials).
+  const rated = testimonials.filter((t) => t.rating >= 1 && t.rating <= 5);
+  const averageRating = rated.length
+    ? rated.reduce((sum, t) => sum + t.rating, 0) / rated.length
+    : null;
 
   return (
     <section className="py-24 relative overflow-hidden">
@@ -29,7 +37,7 @@ export function TestimonialsSection({ testimonials }: TestimonialsSectionProps) 
         >
           <h2 className="text-4xl md:text-5xl mb-4">
             Loved By{" "}
-            <span className="text-gradient">600+ Brands</span>
+            <span className="text-gradient">{brands ? `${brands}+ ` : ""}Brands</span>
           </h2>
           <p className="text-xl text-gray-400 max-w-2xl mx-auto">
             Don't just take our word for it. Here's what our
@@ -84,6 +92,7 @@ export function TestimonialsSection({ testimonials }: TestimonialsSectionProps) 
         </div>
 
         {/* Trust Score */}
+        {averageRating !== null && (
         <motion.div
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}
@@ -97,19 +106,21 @@ export function TestimonialsSection({ testimonials }: TestimonialsSectionProps) 
                 <Star
                   key={i}
                   size={20}
-                  className="fill-yellow-400 text-yellow-400"
+                  aria-hidden="true"
+                  className={i < Math.round(averageRating) ? "fill-yellow-400 text-yellow-400" : "text-gray-600"}
                 />
               ))}
             </div>
             <div className="h-6 w-px bg-white/20" />
             <div className="text-left">
-              <div className="text-2xl">4.9/5.0</div>
+              <div className="text-2xl">{averageRating.toFixed(1)}/5.0</div>
               <div className="text-sm text-gray-400">
-                Based on 600+ collaborations
+                Based on {rated.length} client {rated.length === 1 ? "review" : "reviews"}
               </div>
             </div>
           </div>
         </motion.div>
+        )}
       </div>
     </section>
   );

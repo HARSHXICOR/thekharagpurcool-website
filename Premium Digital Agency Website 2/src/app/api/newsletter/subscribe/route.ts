@@ -1,31 +1,11 @@
-import { getBackendApiUrl } from "@/lib/backend";
 import { NextResponse } from "next/server";
+import { forwardNewsletter } from "@/lib/newsletter-proxy";
 
 export async function POST(request: Request) {
-  const body = await request.json();
-
-  try {
-    const response = await fetch(`${getBackendApiUrl()}/newsletter/subscribe`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(body),
-      cache: "no-store",
-    });
-
-    const payload = await response.json();
-    return NextResponse.json(payload, { status: response.status });
-  } catch (error) {
-    return NextResponse.json(
-      {
-        message:
-          error instanceof Error
-            ? error.message
-            : "Unable to reach the newsletter service.",
-      },
-      { status: 503 },
-    );
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ message: "Please enter a valid email address." }, { status: 400 });
   }
+  const { email, source, website } = body as Record<string, unknown>;
+  return forwardNewsletter(request, "/newsletter/subscribe", { email, source, website });
 }

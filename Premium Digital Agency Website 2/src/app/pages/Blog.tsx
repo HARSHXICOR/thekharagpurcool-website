@@ -1,17 +1,17 @@
 "use client";
 
 import { PublicBlogPost } from "@/lib/content";
+import Link from "next/link";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { Calendar, Clock, ArrowRight, TrendingUp } from "lucide-react";
-import { ImageWithFallback } from "../components/figma/ImageWithFallback";
+import { BlogCover } from "../components/blog/BlogCover";
 
 type BlogProps = {
   posts: PublicBlogPost[];
 };
 
-const fallbackImage =
-  "https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=1200&h=600&fit=crop";
+
 
 function formatDate(date?: string | null) {
   if (!date) {
@@ -28,6 +28,7 @@ function formatDate(date?: string | null) {
 export function Blog({ posts }: BlogProps) {
   const [activeCategory, setActiveCategory] = useState("All Posts");
   const [email, setEmail] = useState("");
+  const [honeypot, setHoneypot] = useState("");
   const [newsletterState, setNewsletterState] = useState<{
     loading: boolean;
     message: string | null;
@@ -63,6 +64,7 @@ export function Blog({ posts }: BlogProps) {
         body: JSON.stringify({
           email,
           source: "blog_newsletter",
+          website: honeypot,
         }),
       });
 
@@ -125,14 +127,19 @@ export function Blog({ posts }: BlogProps) {
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              className="max-w-6xl mx-auto glass rounded-3xl overflow-hidden cursor-pointer group"
+              className="max-w-6xl mx-auto glass rounded-3xl overflow-hidden group"
             >
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-0">
+              <Link
+                href={`/blog/${featured.slug}`}
+                className="grid grid-cols-1 lg:grid-cols-2 gap-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded-3xl"
+              >
                 <div className="relative overflow-hidden h-96 lg:h-auto">
-                  <ImageWithFallback
-                    src={featured.featuredImageUrl || fallbackImage}
+                  <BlogCover
+                    src={featured.featuredImageUrl}
                     alt={featured.title}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    category={featured.category}
+                    size="lg"
+                    className="absolute inset-0 group-hover:scale-110 motion-reduce:group-hover:scale-100 transition-transform duration-500"
                   />
                   <div className="absolute top-6 left-6 px-4 py-2 rounded-full gradient-purple-teal text-sm">
                     Featured
@@ -167,10 +174,10 @@ export function Blog({ posts }: BlogProps) {
 
                   <div className="flex items-center gap-3 group-hover:gap-4 transition-all text-white">
                     Read Full Article
-                    <ArrowRight size={20} />
+                    <ArrowRight size={20} aria-hidden="true" />
                   </div>
                 </div>
-              </div>
+              </Link>
             </motion.div>
           </div>
         </section>
@@ -206,14 +213,21 @@ export function Blog({ posts }: BlogProps) {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.05 }}
-                className="glass rounded-2xl overflow-hidden cursor-pointer group"
+                className="glass rounded-2xl overflow-hidden group"
               >
+                <Link
+                  href={`/blog/${post.slug}`}
+                  className="block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded-2xl"
+                >
                 <div className="relative overflow-hidden">
-                  <ImageWithFallback
-                    src={post.featuredImageUrl || fallbackImage}
-                    alt={post.title}
-                    className="w-full h-48 object-cover group-hover:scale-110 transition-transform duration-500"
-                  />
+                  <div className="h-48">
+                    <BlogCover
+                      src={post.featuredImageUrl}
+                      alt={post.title}
+                      category={post.category}
+                      className="group-hover:scale-110 motion-reduce:group-hover:scale-100 transition-transform duration-500"
+                    />
+                  </div>
                   <div className="absolute top-4 left-4 px-3 py-1.5 rounded-full glass-light text-xs">
                     {post.category}
                   </div>
@@ -238,20 +252,16 @@ export function Blog({ posts }: BlogProps) {
                     </div>
                   </div>
                 </div>
+                </Link>
               </motion.div>
             ))}
           </div>
 
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="text-center mt-12"
-          >
-            <button className="px-8 py-4 rounded-full glass-light hover:glass transition-all">
-              Browse More Articles
-            </button>
-          </motion.div>
+{posts.length === 0 && (
+            <p className="text-center text-gray-400 max-w-xl mx-auto">
+              No articles have been published yet. Check back soon.
+            </p>
+          )}
         </div>
       </section>
 
@@ -268,15 +278,32 @@ export function Blog({ posts }: BlogProps) {
               Get Creator <span className="text-gradient">Secrets & Insights</span>
             </h2>
             <p className="text-gray-400 mb-8">
-              Join 5,000+ local brands and creators getting exclusive digital growth
-              insights.
+              Practical reel and local-marketing tips for Kharagpur businesses. One email when we
+              publish a new article, nothing else.
             </p>
 
             <form
               onSubmit={handleNewsletterSubmit}
               className="flex flex-col sm:flex-row gap-4 max-w-md mx-auto"
             >
+              {/* Hidden from people; bots that fill every field get quietly ignored. */}
+              <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+                <label htmlFor="newsletter-website">Leave this empty</label>
+                <input
+                  id="newsletter-website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(event) => setHoneypot(event.target.value)}
+                />
+              </div>
+              <label htmlFor="newsletter-email" className="sr-only">
+                Email address
+              </label>
               <input
+                id="newsletter-email"
+                autoComplete="email"
+                maxLength={254}
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -287,7 +314,7 @@ export function Blog({ posts }: BlogProps) {
               <button
                 type="submit"
                 disabled={newsletterState.loading}
-                className="px-8 py-3 rounded-full gradient-purple-teal hover:glow-purple transition-all whitespace-nowrap disabled:opacity-60"
+                className="min-h-11 px-8 py-3 rounded-full gradient-purple-teal hover:glow-purple transition-all whitespace-nowrap disabled:opacity-60"
               >
                 {newsletterState.loading ? "Subscribing..." : "Subscribe"}
               </button>
@@ -295,6 +322,7 @@ export function Blog({ posts }: BlogProps) {
 
             {newsletterState.message && (
               <p
+                role={newsletterState.error ? "alert" : "status"}
                 className={`mt-4 text-sm ${
                   newsletterState.error ? "text-red-400" : "text-green-400"
                 }`}
@@ -304,7 +332,10 @@ export function Blog({ posts }: BlogProps) {
             )}
 
             <p className="text-xs text-gray-500 mt-4">
-              No spam. Unsubscribe anytime. Privacy policy.
+              No spam. We only use your email for blog updates, and every email has an unsubscribe link.{" "}
+              <Link href="/privacy" className="underline underline-offset-4 hover:text-gray-300">
+                Privacy Policy
+              </Link>
             </p>
           </motion.div>
         </div>

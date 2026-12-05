@@ -215,6 +215,19 @@
     background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
   }
   
+  /* Pill with a flowing gradient outline (hero trust badge). */
+  .border-flow {
+    background: linear-gradient(90deg, #a855f7, #14b8a6, #eab308, #a855f7, #14b8a6);
+    background-size: 300% 100%;
+    animation: border-flow 6s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .border-flow {
+      animation: none;
+    }
+  }
+
   .text-gradient {
     background: linear-gradient(135deg, #a855f7 0%, #14b8a6 50%, #fbbf24 100%);
     -webkit-background-clip: text;
@@ -262,5 +275,13 @@
   }
   100% {
     transform: translateX(0);
+  }
+}
+@keyframes border-flow {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 150% 50%;
   }
 }

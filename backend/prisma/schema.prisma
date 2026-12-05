@@ -34,6 +34,7 @@ model User {
   mediaUploaded     MediaAsset[]             @relation("UploadedMedia")
   notifications     Notification[]
   sessions          Session[]
+  review            Testimonial?
   refreshTokens     RefreshToken[]
   passwordResets    PasswordReset[]
   emailVerifications EmailVerification[]
@@ -119,6 +120,7 @@ model PricingPlan {
   currency     String       @default("INR") @db.Char(3)
   isFeatured   Boolean      @default(false) @map("is_featured")
   isActive     Boolean      @default(true) @map("is_active")
+  displayOrder Int          @default(0) @map("display_order")
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt    DateTime?    @map("deleted_at") @db.Timestamptz
@@ -126,6 +128,30 @@ model PricingPlan {
   features     PlanFeature[]
 
   @@map("pricing_plans")
+}
+
+/// Optional add-ons listed under the plans on /pricing. Price is free text, e.g. "₹999 / story".
+model PricingAddon {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(160)
+  priceLabel   String   @map("price_label") @db.VarChar(80)
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("pricing_addons")
+}
+
+/// Questions and answers shown on /pricing.
+model PricingFaq {
+  id           String   @id @default(uuid()) @db.Uuid
+  question     String   @db.VarChar(300)
+  answer       String
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("pricing_faqs")
 }
 
 model PlanFeature {
@@ -156,6 +182,10 @@ model BlogPost {
   seoDescription    String?      @map("seo_description") @db.VarChar(320)
   readTimeMinutes   Int          @default(0) @map("read_time_minutes")
   viewCount         BigInt       @default(0) @map("view_count")
+  /// Set once when the post is emailed to newsletter subscribers, so it is never sent twice.
+  newsletterSentAt     DateTime? @map("newsletter_sent_at") @db.Timestamptz
+  newsletterStatus     String?   @map("newsletter_status") @db.VarChar(20) // sending, sent, failed
+  newsletterRecipients Int?      @map("newsletter_recipients")
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz
@@ -197,11 +227,17 @@ model Testimonial {
   quote            String
   hasVideo         Boolean      @default(false) @map("has_video")
   videoUrl         String?      @map("video_url")
-  status           String       @db.VarChar(20) // draft, published, archived
+  status           String       @db.VarChar(20) // draft, published, archived; client reviews: pending, published, rejected
+  // Set when a logged-in client wrote this as a review (one review per client).
+  userId           String?      @unique @map("user_id") @db.Uuid
+  reviewedAt       DateTime?    @map("reviewed_at") @db.Timestamptz
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz
 
+  user             User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
   @@map("testimonials")
 }
 
@@ -212,6 +248,7 @@ model NewsletterSubscriber {
   source         String?      @db.VarChar(50)
   confirmedAt    DateTime?    @map("confirmed_at") @db.Timestamptz
   unsubscribedAt DateTime?    @map("unsubscribed_at") @db.Timestamptz
+  confirmEmailSentAt DateTime? @map("confirm_email_sent_at") @db.Timestamptz
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -531,6 +568,31 @@ model InstagramAccount {
   lastSyncAttemptAt                   DateTime?          @map("last_sync_attempt_at") @db.Timestamptz
   lastSyncError                       String?            @map("last_sync_error")
 
+  // Account-level insights for the trailing 30 days, straight from the Meta API (null = not available)
+  reach30d                            Int?               @map("reach_30d")
+  views30d                            Int?               @map("views_30d")
+  accountsEngaged30d                  Int?               @map("accounts_engaged_30d")
+  totalInteractions30d                Int?               @map("total_interactions_30d")
+  accountInsightsSyncedAt             DateTime?          @map("account_insights_synced_at") @db.Timestamptz
+  reelsCount                          Int?               @map("reels_count") // all-time, counted from the media list
+  reelsCountedAt                      DateTime?          @map("reels_counted_at") @db.Timestamptz
+  /// Posts, likes and comments per content pillar (see CONTENT_PILLARS), refreshed with reelsCount.
+  contentPillars                      Json?              @map("content_pillars")
+  /// Weekly and monthly follower totals rebuilt from Meta follows/unfollows (see buildFollowerPeriods).
+  followerHistory                     Json?              @map("follower_history")
+  followerHistoryAt                   DateTime?          @map("follower_history_at") @db.Timestamptz
+
+  // Linked Facebook Page (Facebook Login), used for Facebook views of cross-posted content.
+  facebookPageId                      String?            @map("facebook_page_id") @db.VarChar(64)
+  facebookPageName                    String?            @map("facebook_page_name") @db.VarChar(160)
+  facebookPageTokenCiphertext         String?            @map("facebook_page_token_ciphertext")
+  facebookPageTokenIv                 String?            @map("facebook_page_token_iv")
+  facebookPageTokenAuthTag            String?            @map("facebook_page_token_auth_tag")
+  facebookConnectedAt                 DateTime?          @map("facebook_connected_at") @db.Timestamptz
+  facebookViews30d                    Int?               @map("facebook_views_30d")
+  facebookInsightsSyncedAt            DateTime?          @map("facebook_insights_synced_at") @db.Timestamptz
+  facebookSyncError                   String?            @map("facebook_sync_error")
+
   organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   tokens              InstagramToken[]
   media               InstagramMedia[]
@@ -714,4 +776,16 @@ model InstagramAudienceMonthlySnapshot {
 
   @@unique([instagramAccountId, breakdownType, key, year, month])
   @@map("instagram_audience_monthly_snapshots")
+}
+
+/// Cover images uploaded from the blog editor, served at GET /blog-images/:id.
+model BlogImage {
+  id           String   @id @default(uuid()) @db.Uuid
+  mimeType     String   @map("mime_type") @db.VarChar(40)
+  sizeBytes    Int      @map("size_bytes")
+  data         Bytes
+  uploadedById String?  @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("blog_images")
 }

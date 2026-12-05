@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { PublicService } from "@/lib/content";
 import { motion } from "motion/react";
 import { Mail, Phone, MapPin, MessageCircle, Send, Clock } from "lucide-react";
@@ -352,6 +353,10 @@ export function Contact({ services }: ContactProps) {
                   {submissionState.loading ? "Sending..." : "Send Message"}
                   <Send size={20} />
                 </button>
+                <p className="text-xs text-gray-500">
+                  We use your details only to reply about your enquiry. See our{" "}
+                  <Link href="/privacy" className="underline underline-offset-4 hover:text-white">Privacy Policy</Link>.
+                </p>
               </form>
 
               {submissionState.message && (

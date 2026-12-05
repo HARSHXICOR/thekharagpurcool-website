@@ -1,8 +1,8 @@
-import { getPublicPricingPlans } from "@/lib/content";
+import { getPricingPage } from "@/lib/content";
 import { Pricing } from "../pages/Pricing";
 
 export default async function Page() {
-  const plans = await getPublicPricingPlans();
+  const { plans, addons, faqs } = await getPricingPage();
 
-  return <Pricing plans={plans} />;
+  return <Pricing plans={plans} addons={addons} faqs={faqs} />;
 }

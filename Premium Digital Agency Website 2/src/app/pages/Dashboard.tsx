@@ -1,13 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { 
   TrendingUp, Users, Heart, Eye, DollarSign, Calendar, Download,
   Car, GraduationCap, Flame, ShoppingBag, CheckCircle, Layers, Instagram, ArrowRight, Clock, Link, AlertCircle
 } from "lucide-react";
-import { LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { useAuth } from "../context/AuthContext";
+import { DemographicBars } from "../components/dashboard/DemographicBars";
+import { FollowerGrowthChart, type FollowerGrowth } from "../components/dashboard/FollowerGrowthChart";
+import { ClientReviewCard } from "../components/reviews/ClientReviewCard";
+import { AdminReviewsPanel } from "../components/reviews/AdminReviewsPanel";
+import { isBlogAdmin } from "@/lib/roles";
 import { useRouter } from "next/navigation";
 import { getBackendApiUrl } from "../../lib/backend";
 
@@ -58,7 +63,7 @@ export function Dashboard() {
   const [instagramAccount, setInstagramAccount] = useState<any>(null);
   const [instagramMedia, setInstagramMedia] = useState<any[]>([]);
   const [selectedDemoTab, setSelectedDemoTab] = useState<"age" | "gender" | "country" | "city">("age");
-  const [followerGrowthData, setFollowerGrowthData] = useState<any[]>([]);
+  const [followerGrowthData, setFollowerGrowthData] = useState<FollowerGrowth>({ weekly: [], monthly: [] });
   const [instagramDemographics, setInstagramDemographics] = useState<any>({
     age: [],
     gender: [],
@@ -67,6 +72,33 @@ export function Dashboard() {
   });
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [connectingInstagram, setConnectingInstagram] = useState(false);
+  const [connectingFacebook, setConnectingFacebook] = useState(false);
+  const [connectResult, setConnectResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Instagram's OAuth flow sends the user back here with ?connected=true or ?instagram_error=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get("instagram_error");
+    const facebookError = params.get("facebook_error");
+    if (params.get("facebook_connected")) {
+      setConnectResult({ ok: true, text: `Connected Facebook Page "${params.get("facebook_connected")}". Views now include Facebook.` });
+    } else if (facebookError) {
+      setConnectResult({
+        ok: false,
+        text: facebookError === "cancelled" ? "Facebook connection was cancelled." : `Facebook connection failed: ${facebookError}`,
+      });
+    } else if (params.get("connected") === "true") {
+      setConnectResult({ ok: true, text: `Connected @${params.get("username") || "your Instagram account"}. Data shown below comes from the Meta API.` });
+    } else if (error) {
+      setConnectResult({
+        ok: false,
+        text: error === "cancelled" ? "Instagram connection was cancelled." : `Instagram connection failed: ${error}`,
+      });
+    }
+    if (["connected", "instagram_error", "facebook_connected", "facebook_error"].some((key) => params.has(key))) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   const handleConnectInstagram = async () => {
     if (!organizations || organizations.length === 0) return;
@@ -89,6 +121,25 @@ export function Dashboard() {
     }
   };
 
+
+  const handleConnectFacebook = async () => {
+    if (!instagramAccount?.id) return;
+    setConnectingFacebook(true);
+    try {
+      const res = await fetchWithAuth(`${getBackendApiUrl()}/meta/accounts/${instagramAccount.id}/facebook/connect-url`);
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload.message || "Failed to create the Facebook connection link.");
+      }
+      if (payload.url) {
+        window.location.href = payload.url;
+      }
+    } catch (err: any) {
+      setConnectResult({ ok: false, text: err?.message || "Facebook connection failed." });
+    } finally {
+      setConnectingFacebook(false);
+    }
+  };
 
   // Security guard
   useEffect(() => {
@@ -203,18 +254,18 @@ export function Dashboard() {
                 const growthRes = await fetchWithAuth(`/api/meta/accounts/${activeAccount.id}/follower-growth`);
                 if (growthRes.ok) {
                   const growthData = await growthRes.json();
-                  setFollowerGrowthData(growthData || []);
+                  setFollowerGrowthData({ weekly: growthData?.weekly ?? [], monthly: growthData?.monthly ?? [] });
                 } else {
-                  setFollowerGrowthData([]);
+                  setFollowerGrowthData({ weekly: [], monthly: [] });
                 }
               } catch (e) {
                 console.error("Follower growth load error:", e);
-                setFollowerGrowthData([]);
+                setFollowerGrowthData({ weekly: [], monthly: [] });
               }
             } else {
               setInstagramAccount(null);
               setInstagramMedia([]);
-              setFollowerGrowthData([]);
+              setFollowerGrowthData({ weekly: [], monthly: [] });
               setInstagramDemographics({
                 age: [],
                 gender: [],
@@ -225,7 +276,7 @@ export function Dashboard() {
           } else {
             setInstagramAccount(null);
             setInstagramMedia([]);
-            setFollowerGrowthData([]);
+            setFollowerGrowthData({ weekly: [], monthly: [] });
             setInstagramDemographics({
               age: [],
               gender: [],
@@ -286,47 +337,42 @@ export function Dashboard() {
     engagementRateVal = (avgLikesAndCommentsPerPost / instagramAccount.followersCount) * 100;
   }
 
-  let totalReach = 0;
-  if (instagramMedia && instagramMedia.length > 0) {
-    instagramMedia.forEach((post) => {
-      const metric = post.mediaMetrics && post.mediaMetrics.length > 0 ? post.mediaMetrics[0] : null;
-      totalReach += metric?.reach || (post.likeCount ? post.likeCount * 5 : 0);
-    });
-  }
-
-  const followerGrowth = followerGrowthData.length > 0
-    ? followerGrowthData
-    : [];
+  // Account-level reach for the last 30 days, as reported by the Meta API (null = not available).
+  const totalReach: number | null =
+    typeof instagramAccount?.reach30d === "number" ? instagramAccount.reach30d : null;
 
   const getContentPerformance = () => {
     if (instagramMedia && instagramMedia.length > 0) {
-      const groups: Record<string, { posts: number; totalViews: number; totalLikes: number; totalComments: number }> = {
-        "Reels": { posts: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
-        "Carousels": { posts: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
-        "Single Posts": { posts: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
-        "Stories": { posts: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
+      const groups: Record<string, { posts: number; postsWithViews: number; totalViews: number; totalLikes: number; totalComments: number }> = {
+        "Reels": { posts: 0, postsWithViews: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
+        "Carousels": { posts: 0, postsWithViews: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
+        "Single Posts": { posts: 0, postsWithViews: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
+        "Stories": { posts: 0, postsWithViews: 0, totalViews: 0, totalLikes: 0, totalComments: 0 },
       };
 
       instagramMedia.forEach((post) => {
         const type = post.mediaType;
         let category = "Single Posts";
-        if (type === "REEL") category = "Reels";
+        if (type === "REEL" || post.mediaProductType === "REELS") category = "Reels";
         else if (type === "CAROUSEL_ALBUM") category = "Carousels";
         else if (type === "STORY") category = "Stories";
         else if (type === "VIDEO") category = "Reels";
 
         const metric = post.mediaMetrics && post.mediaMetrics.length > 0 ? post.mediaMetrics[0] : null;
-        const views = metric?.views || metric?.plays || (post.likeCount ? post.likeCount * 12 : 0) || 0;
-        
+        const views: number | null = metric?.views ?? metric?.plays ?? null;
+
         groups[category].posts += 1;
-        groups[category].totalViews += views;
+        if (typeof views === "number") {
+          groups[category].postsWithViews += 1;
+          groups[category].totalViews += views;
+        }
         groups[category].totalLikes += (post.likeCount || 0);
         groups[category].totalComments += (post.commentsCount || 0);
       });
 
       return Object.keys(groups).map((key) => {
         const g = groups[key];
-        const avgViews = g.posts > 0 ? Math.round(g.totalViews / g.posts) : 0;
+        const avgViews = g.postsWithViews > 0 ? Math.round(g.totalViews / g.postsWithViews) : 0;
         const avgLikesAndComments = g.posts > 0 ? (g.totalLikes + g.totalComments) / g.posts : 0;
         const followers = instagramAccount?.followersCount || 0;
         const avgEngagement = followers > 0 ? (avgLikesAndComments / followers) * 100 : 0;
@@ -344,22 +390,20 @@ export function Dashboard() {
 
   const contentPerformance = getContentPerformance();
 
-  const reachData = instagramMedia && instagramMedia.length > 0
-    ? [...instagramMedia].slice(0, 5).reverse().map((post, index) => {
-        const metric = post.mediaMetrics && post.mediaMetrics.length > 0 ? post.mediaMetrics[0] : null;
-        const likes = post.likeCount || 0;
-        const fallbackReach = metric?.reach || (likes * 5) || 0;
-        const fallbackImpressions = metric?.impressions || (likes * 7) || 0;
-        const label = post.caption ? (post.caption.substring(0, 10) + "...") : `Post ${index + 1}`;
-        return {
-          week: label,
-          reach: fallbackReach,
-          impressions: fallbackImpressions,
-        };
-      })
-    : [];
+  // Latest posts that Meta returned insights for (no estimated values).
+  const reachData = (instagramMedia || [])
+    .filter((post) => post.mediaMetrics && post.mediaMetrics.length > 0)
+    .slice(0, 5)
+    .reverse()
+    .map((post, index) => {
+      const metric = post.mediaMetrics[0];
+      return {
+        week: post.caption ? post.caption.substring(0, 10) + "..." : `Post ${index + 1}`,
+        reach: metric.reach ?? 0,
+        views: metric.views ?? metric.plays ?? 0,
+      };
+    });
 
-  const COLORS = ["#a855f7", "#14b8a6", "#fbbf24", "#f472b6"];
 
   const getCategoryImpact = () => {
     const categories = {
@@ -472,13 +516,54 @@ export function Dashboard() {
     return num.toString();
   };
 
-  const stats = [
+  // Views (30 days) = Instagram views + Facebook Page views, each straight from Meta.
+  const instagramViews: number | null =
+    typeof instagramAccount?.views30d === "number" ? instagramAccount.views30d : null;
+  const facebookViews: number | null =
+    typeof instagramAccount?.facebookViews30d === "number" ? instagramAccount.facebookViews30d : null;
+  const facebookLinked = Boolean(instagramAccount?.facebookPageId);
+  const totalViews =
+    instagramViews === null && facebookViews === null ? null : (instagramViews ?? 0) + (facebookViews ?? 0);
+
+  const stats: {
+    label: string;
+    value: string;
+    change: string;
+    icon: typeof Users;
+    color: string;
+    detail?: ReactNode;
+  }[] = [
     {
       label: "Total Followers",
       value: instagramAccount ? formatNumber(instagramAccount.followersCount || 0) : "0",
       change: instagramAccount ? "Live" : "Offline",
       icon: Users,
       color: "text-purple-400",
+    },
+    {
+      label: facebookLinked && facebookViews !== null ? "Views (30 days) · Instagram + Facebook" : "Views (30 days) · Instagram",
+      value: totalViews !== null ? formatNumber(totalViews) : "—",
+      change: instagramAccount ? "Live" : "Offline",
+      icon: Eye,
+      color: "text-blue-400",
+      detail: !instagramAccount ? null : facebookLinked && facebookViews !== null && !instagramAccount.facebookSyncError ? (
+        <span className="text-xs text-gray-500">
+          Instagram {instagramViews !== null ? formatNumber(instagramViews) : "—"} · Facebook {formatNumber(facebookViews)}
+        </span>
+      ) : !isBlogAdmin(user?.defaultRole) ? null : (
+        <button
+          type="button"
+          onClick={handleConnectFacebook}
+          disabled={connectingFacebook}
+          className="min-h-11 -ml-1 px-1 text-xs font-semibold text-blue-300 hover:text-blue-200 underline underline-offset-4 disabled:opacity-50 cursor-pointer text-left"
+        >
+          {connectingFacebook
+            ? "Opening Facebook…"
+            : facebookLinked
+              ? "Reconnect Facebook Page to include Facebook views"
+              : "Connect Facebook Page to add Facebook views"}
+        </button>
+      ),
     },
     {
       label: "Engagement Rate",
@@ -488,8 +573,8 @@ export function Dashboard() {
       color: "text-pink-400",
     },
     {
-      label: "Monthly Reach",
-      value: instagramAccount && totalReach > 0 ? formatNumber(totalReach) : "0",
+      label: "Reach (30 days)",
+      value: totalReach !== null ? formatNumber(totalReach) : "—",
       change: instagramAccount ? "Live" : "Offline",
       icon: Eye,
       color: "text-teal-400",
@@ -505,33 +590,41 @@ export function Dashboard() {
 
   const getTopPosts = () => {
     if (instagramMedia && instagramMedia.length > 0) {
-      const sorted = [...instagramMedia].sort((a, b) => {
-        const scoreA = (a.likeCount || 0) + (a.commentsCount || 0);
-        const scoreB = (b.likeCount || 0) + (b.commentsCount || 0);
-        return scoreB - scoreA;
-      });
+      const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const recent = instagramMedia.filter(
+        (post) => post.publishedAt && new Date(post.publishedAt).getTime() >= thirtyDaysAgo,
+      );
+      // Ranked by views, like "Top content based on views" in the Instagram app.
+      const viewsOf = (post: (typeof recent)[number]) => post.mediaMetrics?.[0]?.views ?? 0;
+      const sorted = [...recent].sort((a, b) => viewsOf(b) - viewsOf(a));
 
       return sorted.slice(0, 3).map((post) => {
         const likes = post.likeCount || 0;
         const comments = post.commentsCount || 0;
-        const followers = instagramAccount?.followersCount || 0;
-        const postEngagement = followers > 0 ? ((likes + comments) / followers) * 100 : 0;
-
         const metric = post.mediaMetrics && post.mediaMetrics.length > 0 ? post.mediaMetrics[0] : null;
-        const viewsVal = metric?.views || metric?.plays || (likes * 12) || 0;
+        // Engagement rate by reach, as Instagram reports it: (likes + comments) / accounts reached.
+        const reach: number = metric?.reach ?? 0;
+        const postEngagement = reach > 0 ? ((likes + comments) / reach) * 100 : null;
+        // Views only when Meta reported them; never estimated.
+        const viewsVal: number | null = metric?.views ?? metric?.plays ?? null;
 
         let typeLabel = "Post";
-        if (post.mediaType === "REEL") typeLabel = "Reel";
+        if (post.mediaProductType === "REELS" || post.mediaType === "VIDEO") typeLabel = "Reel";
         else if (post.mediaType === "CAROUSEL_ALBUM") typeLabel = "Carousel";
         else if (post.mediaType === "STORY") typeLabel = "Story";
 
         return {
+          id: post.id as string,
           type: typeLabel,
+          // Videos/reels have a cover image in thumbnailUrl; photos use mediaUrl.
+          imageUrl: (post.thumbnailUrl || post.mediaUrl || null) as string | null,
+          permalink: (post.permalink || null) as string | null,
           caption: post.caption || "No caption",
-          views: formatNumber(viewsVal),
+          views: viewsVal !== null ? formatNumber(viewsVal) : "—",
           likes: formatNumber(likes),
           comments: comments.toString(),
-          engagement: postEngagement.toFixed(1) + "%",
+          reach: reach > 0 ? formatNumber(reach) : "—",
+          engagement: postEngagement !== null ? postEngagement.toFixed(1) + "%" : "—",
         };
       });
     }
@@ -613,6 +706,16 @@ export function Dashboard() {
             </span>
             <span>Sync Error: <strong>@{instagramAccount.username}</strong></span>
           </div>
+          {instagramAccount.connectionStatus === "reauth_required" && (
+            <button
+              onClick={handleConnectInstagram}
+              disabled={connectingInstagram}
+              className="min-h-11 px-5 rounded-full gradient-purple-teal hover:glow-purple text-xs font-bold uppercase tracking-wider text-white transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Instagram size={14} />
+              {connectingInstagram ? "Connecting..." : "Reconnect Instagram"}
+            </button>
+          )}
           {instagramAccount.lastSyncError && (
             <span className="text-[10px] text-red-400/80 font-mono bg-red-500/5 px-3 py-1 rounded-lg border border-red-500/10 max-w-md text-center">
               Error: {instagramAccount.lastSyncError}
@@ -898,11 +1001,31 @@ export function Dashboard() {
               {/* Live Sync Status Banner */}
               <div className="mb-6 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white/5 border border-white/10 rounded-2xl p-4">
                 <div className="flex-grow flex justify-center sm:justify-start">
-                  {renderSyncStatus()}
+                  {connectResult && (
+                <div
+                  role={connectResult.ok ? "status" : "alert"}
+                  className={`mb-3 flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm ${
+                    connectResult.ok
+                      ? "border-teal-500/20 bg-teal-500/10 text-teal-300"
+                      : "border-red-500/20 bg-red-500/10 text-red-300"
+                  }`}
+                >
+                  <span className="flex-1">{connectResult.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setConnectResult(null)}
+                    className="min-h-11 min-w-11 -my-3 -mr-2 opacity-70 hover:opacity-100"
+                    aria-label="Dismiss"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+              {renderSyncStatus()}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-6">
                 {stats.map((stat, index) => (
                   <motion.div
                     key={index}
@@ -922,6 +1045,7 @@ export function Dashboard() {
                     </div>
                     <div className="text-3xl mb-1">{stat.value}</div>
                     <div className="text-sm text-gray-400">{stat.label}</div>
+                    {stat.detail && <div className="mt-1">{stat.detail}</div>}
                   </motion.div>
                 ))}
               </div>
@@ -1008,8 +1132,8 @@ export function Dashboard() {
                 >
                   <div className="flex items-center justify-between mb-6">
                     <div>
-                      <h3 className="text-xl mb-1">Follower Growth & Engagement</h3>
-                      <p className="text-sm text-gray-400">6-month performance trend</p>
+                      <h3 className="text-xl mb-1">Follower Growth</h3>
+                      <p className="text-sm text-gray-400">Followers at the end of each period, from Meta follows &amp; unfollows</p>
                     </div>
                     <TrendingUp size={24} className="text-green-400" />
                   </div>
@@ -1019,40 +1143,8 @@ export function Dashboard() {
                       <p className="text-sm font-semibold text-gray-400">No Instagram Account Connected</p>
                       <p className="text-xs text-gray-500 mt-1 max-w-sm">Please link your Instagram professional account to view follower growth trends.</p>
                     </div>
-                  ) : followerGrowth.length === 0 ? (
-                    <div className="h-[300px] flex flex-col items-center justify-center text-center p-6 bg-black/20 rounded-xl border border-white/5 animate-in fade-in duration-350">
-                      <TrendingUp size={40} className="text-gray-600 mb-3" />
-                      <p className="text-sm font-semibold text-gray-400">No Follower Growth Data Available</p>
-                      <p className="text-xs text-gray-500 mt-1 max-w-sm">Waiting for Meta to sync daily historical follower insights.</p>
-                    </div>
                   ) : (
-                    <ResponsiveContainer width="100%" height={300}>
-                      <AreaChart data={followerGrowth}>
-                        <defs>
-                          <linearGradient id="colorFollowers" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3} />
-                            <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                        <XAxis dataKey="month" stroke="#999" />
-                        <YAxis stroke="#999" />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: "rgba(26, 26, 36, 0.9)",
-                            border: "1px solid rgba(255,255,255,0.1)",
-                            borderRadius: "8px",
-                          }}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="followers"
-                          stroke="#a855f7"
-                          fillOpacity={1}
-                          fill="url(#colorFollowers)"
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
+                    <FollowerGrowthChart data={followerGrowthData} />
                   )}
                 </motion.div>
 
@@ -1064,8 +1156,8 @@ export function Dashboard() {
                 >
                   <div className="flex items-center justify-between mb-6">
                     <div>
-                      <h3 className="text-xl mb-1">Reach & Impressions</h3>
-                      <p className="text-sm text-gray-400">Weekly breakdown</p>
+                      <h3 className="text-xl mb-1">Reach & Views</h3>
+                      <p className="text-sm text-gray-400">Latest posts, from Instagram insights</p>
                     </div>
                     <Eye size={24} className="text-teal-400" />
                   </div>
@@ -1073,13 +1165,13 @@ export function Dashboard() {
                     <div className="h-[300px] flex flex-col items-center justify-center text-center p-6 bg-black/20 rounded-xl border border-white/5 animate-in fade-in duration-350">
                       <Eye size={40} className="text-gray-600 mb-3" />
                       <p className="text-sm font-semibold text-gray-400">No Instagram Account Connected</p>
-                      <p className="text-xs text-gray-500 mt-1 max-w-sm">Please link your Instagram professional account to view reach and impressions.</p>
+                      <p className="text-xs text-gray-500 mt-1 max-w-sm">Please link your Instagram professional account to view reach and views.</p>
                     </div>
                   ) : reachData.length === 0 ? (
                     <div className="h-[300px] flex flex-col items-center justify-center text-center p-6 bg-black/20 rounded-xl border border-white/5 animate-in fade-in duration-350">
                       <Eye size={40} className="text-gray-600 mb-3" />
-                      <p className="text-sm font-semibold text-gray-400">No Reach Data Available</p>
-                      <p className="text-xs text-gray-500 mt-1 max-w-sm">Publish media posts on Instagram to start gathering insights.</p>
+                      <p className="text-sm font-semibold text-gray-400">No Post Insights Yet</p>
+                      <p className="text-xs text-gray-500 mt-1 max-w-sm">Instagram hasn't returned insights for recent posts yet. They can take up to 48 hours to appear.</p>
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height={300}>
@@ -1096,7 +1188,7 @@ export function Dashboard() {
                         />
                         <Legend />
                         <Bar dataKey="reach" fill="#14b8a6" radius={[8, 8, 0, 0]} />
-                        <Bar dataKey="impressions" fill="#a855f7" radius={[8, 8, 0, 0]} />
+                        <Bar dataKey="views" name="views" fill="#a855f7" radius={[8, 8, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   )}
@@ -1155,7 +1247,7 @@ export function Dashboard() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                     <div>
                       <h3 className="text-xl mb-1">Audience Demographics</h3>
-                      <p className="text-sm text-gray-400 capitalize">{selectedDemoTab} distribution</p>
+                      <p className="text-sm text-gray-400">Followers by {selectedDemoTab}</p>
                     </div>
                     
                     {/* Tab Navigation */}
@@ -1212,47 +1304,11 @@ export function Dashboard() {
                       <p className="text-xs text-gray-500 mt-1 max-w-sm">Meta requires a professional account with at least 100 followers to disclose demographics insights.</p>
                     </div>
                   ) : (
-                    <ResponsiveContainer width="100%" height={300}>
-                      {selectedDemoTab === "age" || selectedDemoTab === "gender" ? (
-                        <PieChart>
-                          <Pie
-                            data={instagramDemographics[selectedDemoTab] || []}
-                            cx="50%"
-                            cy="50%"
-                            labelLine={false}
-                            label={({ name, value }) => `${name}: ${value}%`}
-                            outerRadius={90}
-                            fill="#8884d8"
-                            dataKey="value"
-                          >
-                            {(instagramDemographics[selectedDemoTab] || []).map((entry: any, index: number) => (
-                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: "rgba(26, 26, 36, 0.9)",
-                              border: "1px solid rgba(255,255,255,0.1)",
-                              borderRadius: "8px",
-                            }}
-                          />
-                        </PieChart>
-                      ) : (
-                        <BarChart data={instagramDemographics[selectedDemoTab] || []} layout="vertical">
-                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                          <XAxis type="number" stroke="#999" unit="%" />
-                          <YAxis dataKey="name" type="category" stroke="#999" width={100} />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: "rgba(26, 26, 36, 0.9)",
-                              border: "1px solid rgba(255,255,255,0.1)",
-                              borderRadius: "8px",
-                            }}
-                          />
-                          <Bar dataKey="value" fill="#14b8a6" radius={[0, 4, 4, 0]} />
-                        </BarChart>
-                      )}
-                    </ResponsiveContainer>
+                    <DemographicBars
+                      kind={selectedDemoTab}
+                      rows={instagramDemographics[selectedDemoTab] || []}
+                      followersCount={instagramAccount.followersCount}
+                    />
                   )}
                 </motion.div>
               </div>
@@ -1272,45 +1328,82 @@ export function Dashboard() {
                 <div className="space-y-4">
                   {getTopPosts().length === 0 ? (
                     <div className="text-center py-6 text-xs text-gray-500 italic">
-                      No posts found or Instagram account not synced.
+                      No posts published in the last 30 days.
                     </div>
                   ) : (
-                    getTopPosts().map((post, index) => (
-                      <div
-                        key={index}
-                        className="glass-light rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                      >
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
-                            <span className="px-3 py-1 rounded-full glass text-xs">{post.type}</span>
-                            <span className="text-sm text-gray-300">{post.caption}</span>
+                    getTopPosts().map((post) => {
+                      const body = (
+                        <>
+                          <div className="flex items-center gap-4 flex-1 min-w-0">
+                            <div className="relative w-16 h-20 shrink-0 rounded-lg overflow-hidden bg-white/5">
+                              {post.imageUrl && (
+                                // eslint-disable-next-line @next/next/no-img-element -- Instagram CDN URLs rotate; no Next image optimisation
+                                <img
+                                  src={post.imageUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <span className="inline-block px-3 py-1 rounded-full glass text-xs mb-2">{post.type}</span>
+                              <p className="text-sm text-gray-300 line-clamp-2 break-words">{post.caption}</p>
+                            </div>
                           </div>
+                          <div className="grid grid-cols-5 gap-3 sm:gap-5 text-sm shrink-0 tabular-nums">
+                            {[
+                              ["Views", post.views],
+                              ["Reach", post.reach],
+                              ["Likes", post.likes],
+                              ["Comments", post.comments],
+                            ].map(([label, value]) => (
+                              <div key={label} className="text-center">
+                                <div className="text-gray-400 text-xs mb-1">{label}</div>
+                                <div>{value}</div>
+                              </div>
+                            ))}
+                            <div className="text-center">
+                              <div className="text-gray-400 text-xs mb-1" title="(Likes + comments) ÷ reach">Engagement</div>
+                              <div className="text-green-400">{post.engagement}</div>
+                            </div>
+                          </div>
+                        </>
+                      );
+                      const className =
+                        "glass-light rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4";
+                      return post.permalink ? (
+                        <a
+                          key={post.id}
+                          href={post.permalink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${post.type}: open on Instagram`}
+                          className={`${className} hover:bg-white/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400`}
+                        >
+                          {body}
+                        </a>
+                      ) : (
+                        <div key={post.id} className={className}>
+                          {body}
                         </div>
-                        <div className="flex gap-6 text-sm">
-                          <div className="text-center">
-                            <div className="text-gray-400 text-xs mb-1">Views</div>
-                            <div>{post.views}</div>
-                          </div>
-                          <div className="text-center">
-                            <div className="text-gray-400 text-xs mb-1">Likes</div>
-                            <div>{post.likes}</div>
-                          </div>
-                          <div className="text-center">
-                            <div className="text-gray-400 text-xs mb-1">Comments</div>
-                            <div>{post.comments}</div>
-                          </div>
-                          <div className="text-center">
-                            <div className="text-gray-400 text-xs mb-1">Engagement</div>
-                            <div className="text-green-400">{post.engagement}</div>
-                          </div>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </motion.div>
             </div>
           </section>
+
+          {/* Reviews: clients rate the agency; admins approve them here */}
+          {(user?.defaultRole === "client_user" || isBlogAdmin(user?.defaultRole)) && (
+            <section className="pb-12">
+              <div className="container mx-auto px-4 max-w-3xl">
+                {user?.defaultRole === "client_user" ? <ClientReviewCard /> : <AdminReviewsPanel />}
+              </div>
+            </section>
+          )}
 
           {/* CTA */}
           <section className="pb-24">

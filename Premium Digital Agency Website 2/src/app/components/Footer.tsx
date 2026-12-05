@@ -122,10 +122,10 @@ export function Footer() {
             © 2026 The Kharagpur Wala. All rights reserved.
           </p>
           <div className="flex gap-6 text-sm text-gray-400">
-            <Link href="#" className="hover:text-white transition-colors">
+            <Link href="/privacy" className="hover:text-white transition-colors">
               Privacy Policy
             </Link>
-            <Link href="#" className="hover:text-white transition-colors">
+            <Link href="/terms" className="hover:text-white transition-colors">
               Terms of Service
             </Link>
           </div>
