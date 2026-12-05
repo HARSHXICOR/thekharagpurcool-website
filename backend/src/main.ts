@@ -8,8 +8,9 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   // Enable CORS
+  // FRONTEND_ORIGIN may list several sites, comma-separated (e.g. production and preview URLs).
   app.enableCors({
-    origin: process.env.FRONTEND_ORIGIN || 'http://localhost:3000',
+    origin: (process.env.FRONTEND_ORIGIN || 'http://localhost:3000').split(',').map((o) => o.trim()),
     credentials: true,
   });
 

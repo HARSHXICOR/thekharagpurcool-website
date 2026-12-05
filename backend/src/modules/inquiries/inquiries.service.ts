@@ -74,7 +74,9 @@ export class InquiriesService {
     });
 
     // 5. Asynchronously trigger background notifications
-    this.eventEmitter.emit('lead.created', inquiry);
+    // Serverless functions stop when the response is sent, so wait for the emails there.
+    if (process.env.VERCEL) await this.eventEmitter.emitAsync('lead.created', inquiry);
+    else this.eventEmitter.emit('lead.created', inquiry);
 
     return inquiry;
   }

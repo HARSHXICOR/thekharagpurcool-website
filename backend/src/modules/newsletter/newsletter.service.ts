@@ -189,7 +189,7 @@ export class NewsletterService {
       headers: this.unsubscribeHeaders(r.id),
     }));
 
-    void this.mail
+    const sending = this.mail
       .sendBatch(emails)
       .then((accepted) =>
         this.prisma.blogPost.update({
@@ -198,6 +198,8 @@ export class NewsletterService {
         }),
       )
       .catch((error) => this.logger.error(`Newsletter send for post ${postId} failed: ${String(error)}`));
+    // Serverless functions stop when the response is sent, so finish sending first there.
+    if (process.env.VERCEL) await sending;
 
     return { queued: recipients.length };
   }

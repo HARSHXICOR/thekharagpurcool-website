@@ -131,7 +131,8 @@ export class MetaService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (process.env.META_SYNC_DISABLED === 'true') return;
+    // On Vercel there is no always-on process; a daily cron calls the sync endpoint instead.
+    if (process.env.META_SYNC_DISABLED === 'true' || process.env.VERCEL) return;
     this.startupTimer = setTimeout(
       () => void this.syncRecentMediaAndInsights(),
       15_000,
