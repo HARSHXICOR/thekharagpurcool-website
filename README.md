@@ -1,165 +1,109 @@
-# The Kharagpur Wala Creator Platform (Monorepo)
+# The Kharagpur Wala: Creator Agency Platform
 
-Welcome to the official, enterprise-grade business and creator operations platform for **The Kharagpur Wala** (@the_kharagpur_wala_). 
+Website and operations platform for **The Kharagpur Wala** ([@the_kharagpur_wala_](https://www.instagram.com/the_kharagpur_wala_/)), a creator and influencer brand from Kharagpur, West Bengal.
 
-This repository houses the complete, unified monorepo containing both the high-fidelity Next.js frontend console and the highly secure, transactional NestJS backend API. The platform transitions standard creator sponsorships into an institutionalized, automated, and data-backed creator operations agency.
+**Live site:** [thekharagpurcool.vercel.app](https://thekharagpurcool.vercel.app)
 
----
+The public site shows live Instagram numbers, case studies, pricing and a blog. Behind a login, admins run the business: content, pricing, leads, client reviews and the newsletter. Clients get a dashboard and can rate their experience.
 
-## 🏗️ Technical Architecture & Stack
+## Features
 
-### Frontend (User Interface & Session Security)
-* **Framework:** Next.js 16 (App Router) with Turbopack compilation.
-* **Styling:** Custom Vanilla CSS for premium dark-theme glassmorphism and animated responsive grids.
-* **Security Layer:** Server-side **Backend-for-Frontend (BFF)** proxy routers shielding core API ports, secure `httpOnly` rotated refresh token cookies (Secure, Lax, SameSite), and automatic silent refresh managers.
-* **Hosting:** Vercel Production Deployment.
+**Public site**
+- Home, About and Portfolio pages driven by live Instagram data: followers, 30-day views and reach, reel count, and posts grouped by category (automobile, education, food, local retail).
+- Pricing page with plans, add-ons and FAQs, all editable from the admin panel.
+- Blog with uploaded cover images and Markdown posts.
+- Contact form that creates a lead and sends an email notification.
+- Newsletter sign-up with double opt-in, plus Privacy and Terms pages.
 
-### Backend (Business Logic & Persistence)
-* **Framework:** NestJS (Node.js) structured across clean modular boundaries.
-* **Database & ORM:** PostgreSQL 16 database managed via Prisma ORM with atomic transaction playbacks.
-* **Caching & Sessions:** Redis Cache service handling high-performance temporary memory blocks.
-* **Communications:** Asynchronous global event emitters triggering Resend Email API gateways and Telegram bot mobile notifications.
-* **Hosting:** Railway Cloud Deployments.
+**Admin**
+- Growth dashboard with live Instagram analytics, top posts and category totals.
+- Blog editor with image upload, and an "Email this post to subscribers" action.
+- Pricing editor: plans (reorder, feature, hide), add-ons and FAQs.
+- Leads (inquiries), campaigns, subscribers and client-review moderation.
 
----
+**Clients**
+- Sign in to see campaign progress and leave a star rating and review. Approved reviews appear on the home page.
 
-## 📂 Project Directory Structure
+## Architecture
 
 ```
-thekharagpurcool-website/ (Monorepo Root)
-├── .gitignore                          # Consolidated monorepo exclusions (ignores node_modules, cache, dist, .env)
-├── README.md                           # This comprehensive architectural blueprint
-├── backend/                            # NestJS Backend API Project
-│   ├── prisma/                         # Database Schema (schema.prisma) & Idempotent seed script
-│   ├── src/                            # Modular NestJS source files (auth, campaigns, inquiries, etc.)
-│   ├── change_superadmin.js            # Secure production superadmin credentials update utility
-│   ├── package.json                    # Backend scripts & dependency lock
-│   └── tsconfig.json                   # TypeScript compiling parameters
-└── website/                          # Next.js Frontend Web App
-    ├── src/app/                        # Next.js App router pages, contexts, & server-side BFF proxy handlers
-    ├── src/styles/                     # Theme variables, custom fonts, and webkit-autofill override stylesheets
-    ├── package.json                    # Frontend scripts & dependencies
-    └── tsconfig.json                   # TS compiler settings
+Browser ──► Next.js (website/) ──► NestJS API (backend/) ──► PostgreSQL
+              │  server components        │  Prisma ORM
+              │  + BFF API routes         ├─► Meta Graph API (Instagram, Facebook)
+              │    (auth cookies)         └─► Resend (email)
 ```
 
----
+- **Backend-for-frontend:** the browser only talks to Next.js. API routes in the website forward requests to the NestJS API and keep the refresh token in an `httpOnly` cookie, so tokens never reach page scripts.
+- **Instagram sync:** a daily scheduled job pulls profile stats, media and insights from the Meta Graph API into Postgres. Pages read from the database, never from Meta directly. Access tokens are encrypted at rest with AES-256-GCM.
+- **Rendering:** public pages are statically generated and revalidated every 1–5 minutes, so content edits appear without a redeploy.
+- **Images:** blog images are stored in Postgres, type-checked by their file signature, and served with immutable caching.
 
-## ⚙️ Local Development Setup
+## Tech stack
 
-To run the complete platform locally on your machine, follow these steps sequentially:
+| Layer | Technology |
+| --- | --- |
+| Website | Next.js 16 (App Router), React, TypeScript, Tailwind CSS, Motion |
+| API | NestJS 11, TypeScript, Swagger (`/api/docs`) |
+| Database | PostgreSQL with Prisma 6 |
+| Auth | JWT access and refresh tokens, bcrypt, role-based guards |
+| Integrations | Meta Graph API, Resend |
+| Hosting | Vercel (website and API), Neon Postgres |
 
-### Prerequisite Services
-Ensure you have **Node.js (v20+)**, **PostgreSQL**, and **Redis** running locally, or execute them via Docker Compose.
+## Repository layout
 
----
+```
+├── backend/     NestJS API: modules for auth, cms, meta, campaigns, inquiries,
+│                newsletter, reviews, analytics and more; Prisma schema and seed
+└── website/     Next.js app: pages, components, BFF API routes, styles
+```
 
-### 1. Backend Setup (`/backend`)
+## Running locally
 
-1. **Navigate and Install:**
-   ```bash
-   cd backend
-   npm install
-   ```
-2. **Environment Configuration:**
-   Create a `.env` file inside `backend/` and configure your credentials:
-   ```bash
-   PORT=3001
-   APP_ENV=development
-   DATABASE_URL="postgresql://your_user:your_password@localhost:5432/tgw_db?schema=public"
-   REDIS_URL="redis://localhost:6379"
-   JWT_SECRET="your-super-secure-jwt-secret-key"
-   JWT_REFRESH_SECRET="your-super-secure-jwt-refresh-secret-key"
-   JWT_ACCESS_EXPIRY="15m"
-   JWT_REFRESH_EXPIRY="30d"
-   TOKEN_ENCRYPTION_KEY="32_character_master_key_for_aes"
-   RESEND_API_KEY="re_your_resend_api_key_here"
-   ENABLE_REAL_EMAILS="false"
-   FRONTEND_ORIGIN="http://localhost:3000"
-   ```
-3. **Synchronize Schema & Generate Client:**
-   ```bash
-   npx prisma db push
-   ```
-4. **Seed the Database:**
-   ```bash
-   npm run db:seed
-   ```
-5. **Start Dev Server:**
-   ```bash
-   npm run start:dev
-   ```
-   The backend will boot live at `http://localhost:3001/api/v1` with Swagger docs at `http://localhost:3001/api/docs`.
+**Requirements:** Node.js 22 or later, and PostgreSQL.
 
----
+### 1. API (`backend/`)
 
-### 2. Frontend Setup (`/website`)
+```bash
+cd backend
+npm install
+cp .env.example .env      # then fill in the values
+npx prisma db push        # create the tables
+npm run db:seed           # optional sample data
+npm run start:dev         # http://localhost:3001/api/v1
+```
 
-1. **Navigate and Install:**
-   ```bash
-   cd ../website
-   npm install
-   ```
-2. **Environment Configuration:**
-   Create a `.env.local` file inside the frontend root:
-   ```bash
-   BACKEND_API_URL=http://localhost:3001/api/v1
-   NEXT_PUBLIC_BACKEND_API_URL=http://localhost:3001/api/v1
-   ```
-3. **Start Development Server:**
-   ```bash
-   npm run dev
-   ```
-   The frontend will boot live at `http://localhost:3000`.
+Main settings in `.env` (see `.env.example` for the full list):
 
----
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | Token signing secrets |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts stored Meta tokens |
+| `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI` | Instagram connection |
+| `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI` | Facebook Page connection |
+| `EMAIL_PROVIDER_API_KEY` | Resend API key |
+| `FRONTEND_ORIGIN` | Allowed website origins (comma-separated) |
+| `CRON_SECRET` | Protects the daily Instagram sync endpoint |
 
-## 🚀 Production Cloud Deployments
+### 2. Website (`website/`)
 
-### 1. Backend Deployment (Railway)
-1. **Link Project:**
-   ```bash
-   cd backend
-   railway link -p <your_railway_project_id>
-   ```
-2. **Add Services:**
-   * Add PostgreSQL: `railway add --database postgres`
-   * Add Redis: `railway add --database redis`
-3. **Upload Code:**
-   ```bash
-   railway up
-   ```
-4. **Set Variables:**
-   Set all env variables in the Railway dashboard or via CLI. Securely map `DATABASE_URL` and `REDIS_URL` to reference the active Postgres/Redis services.
-5. **Sync Database:**
-   ```bash
-   DATABASE_URL="<your_postgres_public_url>" npx prisma db push
-   DATABASE_URL="<your_postgres_public_url>" npm run db:seed
-   ```
+```bash
+cd website
+npm install
+cp .env.example .env.local   # set BACKEND_API_URL=http://localhost:3001/api/v1
+npm run dev                  # http://localhost:3000
+```
 
-### 2. Frontend Deployment (Vercel)
-1. **Register Variables:**
-   Add backend production API endpoints in your Vercel project Settings:
-   * `BACKEND_API_URL` = `https://<your_backend_domain>.up.railway.app/api/v1`
-   * `NEXT_PUBLIC_BACKEND_API_URL` = `https://<your_backend_domain>.up.railway.app/api/v1`
-2. **Trigger Build:**
-   ```bash
-   cd website
-   vercel --prod
-   ```
+## Deployment
 
----
+Both apps deploy to Vercel from `main`:
 
-## 🔒 Security & Resiliency Safeguards
+- **Website:** Vercel project with Root Directory `website`.
+- **API:** separate Vercel project with Root Directory `backend`. `backend/vercel.json` schedules the daily Instagram sync. The database is Neon Postgres, connected through the Vercel Marketplace.
 
-* **ACID Transactions:** Core conversions and onboarding updates execute inside strict database transactions, preventing corrupt half-written records.
-* **Bcrypt Password hashing:** User passwords are encrypted on the server utilizing `bcrypt` (12 secure work factor rounds).
-* **BFF Token Shields:** Raw JWT refresh tokens are never exposed to the client browser, staying protected in secure HTTP-only cookies.
-* **Autofill Dark CSS Overrides:** Custom webkit-autofill override rules force autofilled textboxes to match dark themes, resolving the browser yellow/white rendering bug.
+Pull requests get preview deployments automatically.
 
----
+## Author
 
-## 🛣️ Upcoming Product Roadmap
-
-1. **Phase 8: Meta OAuth & Instagram Insights Sync:** Secure AES-256-GCM encrypted long-lived tokens at the `Organization` level, serving cached insights from hourly sync daemons.
-2. **Phase 9: Closed-Loop Client Testimonials:** Automated, verified feedback queries triggered upon campaign completion and subject to admin moderation gates before posting to the home slider.
-3. **Phase 10: One-Click Campaign PDF Generator:** Institutional export compiles campaigns progress, live deliverables, and reach statistics into a premium PDF presentation.
+Built by **Harsh Vardhan Sharma**, an iOS developer (Swift, SwiftUI, UIKit) with three apps on the App Store.
+[GitHub](https://github.com/HARSHXICOR) · [LinkedIn](https://www.linkedin.com/in/xitixr)
