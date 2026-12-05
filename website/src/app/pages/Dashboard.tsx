@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { 
-  TrendingUp, Users, Heart, Eye, DollarSign, Calendar, Download,
+  TrendingUp, Users, UserRound, Heart, Eye, DollarSign, Calendar, Download,
   Car, GraduationCap, Flame, ShoppingBag, CheckCircle, Layers, Instagram, ArrowRight, Clock, Link, AlertCircle
 } from "lucide-react";
 import { BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -576,7 +576,7 @@ export function Dashboard() {
       label: "Accounts Reached (30 days)",
       value: totalReach !== null ? formatNumber(totalReach) : "—",
       change: instagramAccount ? "Live" : "Offline",
-      icon: Eye,
+      icon: UserRound,
       color: "text-teal-400",
     },
     {
