@@ -8,6 +8,7 @@ import {
   Req,
   Body,
   UseGuards,
+  UnauthorizedException,
   ForbiddenException,
   ParseUUIDPipe,
   Res,
@@ -24,6 +25,23 @@ import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('meta')
 export class MetaController {
+  /**
+   * Scheduled Instagram sync for serverless hosting (Vercel Cron sends
+   * "Authorization: Bearer $CRON_SECRET"). Refused when CRON_SECRET is not set.
+   */
+  @Public()
+  @Get('cron/sync')
+  async cronSync(@Headers('authorization') authorization: string | undefined) {
+    const secret = process.env.CRON_SECRET;
+    const expected = Buffer.from(`Bearer ${secret ?? ''}`);
+    const given = Buffer.from(authorization ?? '');
+    if (!secret || given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+      throw new UnauthorizedException();
+    }
+    await this.metaService.syncRecentMediaAndInsights();
+    return { ok: true };
+  }
+
   constructor(
     private readonly metaService: MetaService,
     private readonly facebookPages: FacebookPageService,
