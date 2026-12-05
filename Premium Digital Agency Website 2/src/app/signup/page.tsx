@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -260,6 +261,11 @@ export default function SignupPage() {
                 </>
               )}
             </button>
+            <p className="text-xs text-gray-500 text-center">
+              By creating an account you agree to our{" "}
+              <Link href="/terms" className="underline underline-offset-4 hover:text-white">Terms</Link> and{" "}
+              <Link href="/privacy" className="underline underline-offset-4 hover:text-white">Privacy Policy</Link>.
+            </p>
           </form>
 
           {/* Links Block */}

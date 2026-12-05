@@ -26,7 +26,17 @@ export type PublicPricingPlan = {
   annualPrice: number | null;
   currency: string;
   isFeatured?: boolean;
+  isActive?: boolean;
+  displayOrder?: number;
   features: PricingFeature[];
+};
+
+export type PricingAddon = { id?: string; name: string; priceLabel: string };
+export type PricingFaq = { id?: string; question: string; answer: string };
+export type PricingPageContent = {
+  plans: PublicPricingPlan[];
+  addons: PricingAddon[];
+  faqs: PricingFaq[];
 };
 
 export type PublicBlogPost = {
@@ -42,6 +52,44 @@ export type PublicBlogPost = {
   author?: {
     fullName?: string | null;
   } | null;
+};
+
+export type BlogPostContent = {
+  format?: "markdown" | string;
+  body?: string;
+  // Older posts (e.g. the seed data) store structured blocks instead of a body.
+  blocks?: { type?: string; text?: string; items?: string[]; level?: number }[];
+};
+
+/** Normalises any stored blog content shape into the editor's Markdown text. */
+export function blogContentToMarkdown(content: BlogPostContent | null | undefined): string {
+  if (!content) return "";
+  if (typeof content.body === "string") return content.body;
+  if (!Array.isArray(content.blocks)) return "";
+
+  return content.blocks
+    .map((block) => {
+      const text = block.text ?? "";
+      switch (block.type) {
+        case "heading":
+          return `${block.level && block.level >= 3 ? "###" : "##"} ${text}`;
+        case "quote":
+          return `> ${text}`;
+        case "list":
+          return (block.items ?? []).map((item) => `- ${item}`).join("\n");
+        default:
+          return text;
+      }
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export type PublicBlogPostDetail = PublicBlogPost & {
+  content: BlogPostContent | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  updatedAt?: string | null;
 };
 
 export type PublicCaseStudy = {
@@ -287,8 +335,39 @@ export async function getPublicPricingPlans() {
   return safeFetch<PublicPricingPlan[]>("/pricing-plans", fallbackPricingPlans);
 }
 
+/** Plans, add-ons and FAQs, edited by admins at /admin/pricing. Refreshes every minute. */
+export async function getPricingPage(): Promise<PricingPageContent> {
+  try {
+    return await fetchBackendJson<PricingPageContent>("/pricing-page", { next: { revalidate: 60 } });
+  } catch (error) {
+    console.warn("Falling back to static content for /pricing-page", error);
+    return { plans: fallbackPricingPlans, addons: [], faqs: [] };
+  }
+}
+
 export async function getPublicBlogPosts() {
-  return safeFetch<PublicBlogPost[]>("/blog-posts", fallbackBlogPosts);
+  try {
+    // Short revalidation so newly published posts appear quickly.
+    return await fetchBackendJson<PublicBlogPost[]>("/blog-posts", {
+      next: { revalidate: 60 },
+    });
+  } catch (error) {
+    console.warn("Falling back to static content for /blog-posts", error);
+    return fallbackBlogPosts;
+  }
+}
+
+/** Returns null when the post does not exist or is not published. */
+export async function getPublicBlogPost(slug: string) {
+  try {
+    return await fetchBackendJson<PublicBlogPostDetail>(
+      `/blog-posts/${encodeURIComponent(slug)}`,
+      { next: { revalidate: 60 } },
+    );
+  } catch (error) {
+    console.warn(`Unable to load blog post ${slug}`, error);
+    return null;
+  }
 }
 
 export async function getPublicCaseStudies() {
@@ -296,5 +375,71 @@ export async function getPublicCaseStudies() {
 }
 
 export async function getPublicTestimonials() {
-  return safeFetch<PublicTestimonial[]>("/testimonials", fallbackTestimonials);
+  try {
+    // Short revalidation so a review an admin just approved appears within a minute.
+    return await fetchBackendJson<PublicTestimonial[]>("/testimonials", {
+      next: { revalidate: 60 },
+    });
+  } catch (error) {
+    console.warn("Falling back to static content for /testimonials", error);
+    return fallbackTestimonials;
+  }
+}
+
+export type PortfolioMediaItem = {
+  id: string;
+  kind: "reel" | "carousel" | "post";
+  imageUrl: string;
+  permalink: string;
+  caption: string | null;
+  publishedAt: string;
+  likeCount: number | null;
+  commentsCount: number | null;
+  views: number | null;
+};
+
+export type PillarKey = "automobile" | "education" | "restaurant" | "food" | "local" | "events" | "viral";
+export type PillarTotals = { posts: number; likes: number; comments: number };
+
+export type InstagramStats = {
+  username: string;
+  profilePictureUrl: string | null;
+  followersCount: number | null;
+  mediaCount: number | null;
+  reelsCount: number | null;
+  /** Posts, likes and comments per content pillar, classified from captions (backend CONTENT_PILLARS). */
+  pillars: Record<PillarKey, PillarTotals> | null;
+  views30d: number | null;
+  reach30d: number | null;
+  syncedAt: string | null;
+};
+
+export type PortfolioFeed = {
+  account: InstagramStats | null;
+  media: PortfolioMediaItem[];
+};
+
+/** Latest real posts and reels from the agency's Instagram (synced hourly from the Meta API). */
+export async function getPortfolioFeed(): Promise<PortfolioFeed> {
+  try {
+    return await fetchBackendJson<PortfolioFeed>("/meta/portfolio?limit=24", {
+      next: { revalidate: 300 },
+    });
+  } catch (error) {
+    console.warn("Unable to load the Instagram portfolio feed", error);
+    return { account: null, media: [] };
+  }
+}
+
+/** Account-level numbers from Meta for the public site (followers, posts, reels, 30-day views). */
+export async function getInstagramStats(): Promise<InstagramStats | null> {
+  try {
+    const feed = await fetchBackendJson<PortfolioFeed>("/meta/portfolio?limit=1", {
+      next: { revalidate: 300 },
+    });
+    return feed.account;
+  } catch (error) {
+    console.warn("Unable to load Instagram stats", error);
+    return null;
+  }
 }

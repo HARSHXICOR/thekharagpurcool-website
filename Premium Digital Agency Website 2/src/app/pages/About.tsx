@@ -7,67 +7,107 @@ import {
   Handshake, Car, Flame, Sparkles, Play, GraduationCap, Utensils, Megaphone 
 } from "lucide-react";
 import { ImageWithFallback } from "../components/figma/ImageWithFallback";
+import type { InstagramStats, PillarKey } from "@/lib/content";
+import { formatCompact } from "@/lib/format";
 import kharagpurWalaAvatar from "../../imports/kharagpur_wala_avatar.png";
 
-export function About() {
+export function About({ stats }: { stats: InstagramStats | null }) {
   const [activeHighlight, setActiveHighlight] = useState<number | null>(0);
 
-  const highlights = [
+  // Partners come from the story highlights and post captions on @the_kharagpur_wala_. Numbers come
+  // live from Meta: each post is sorted into one pillar by its caption.
+  const pillars = stats?.pillars ?? null;
+  const pillarStat = (key: PillarKey) => {
+    const totals = pillars?.[key];
+    return totals
+      ? {
+          value: totals.posts.toLocaleString("en-IN"),
+          label: totals.posts === 1 ? "Post" : "Posts",
+          detail: `${formatCompact(totals.likes)} likes · ${formatCompact(totals.comments)} comments`,
+        }
+      : null;
+  };
+
+  const highlights: {
+    name: string;
+    icon: typeof Handshake;
+    stat: { value: string; label: string; detail?: string } | null;
+    partnersLabel?: string;
+    brands: string[];
+    details: string;
+  }[] = [
     {
       name: "Brand Collaborations",
       icon: Handshake,
-      stats: "600+ Campaigns",
-      brands: "Swiggy, Apple Resellers, Cool Culture",
-      details: "Direct organic integration of brand messaging, product placement, and sponsored challenges into our highly active lifestyle narrative.",
+      stat:
+        typeof stats?.reelsCount === "number"
+          ? {
+              value: stats.reelsCount.toLocaleString("en-IN"),
+              label: "Paid Collaborations",
+              detail: "Every reel is a paid collaboration",
+            }
+          : null,
+      brands: ["Swiggy", "Apple", "Samsung", "OPPO", "Zudio", "Blinkit", "Cool Culture"],
+      details:
+        "Direct organic integration of brand messaging, product placement, and sponsored challenges into our highly active lifestyle narrative.",
     },
     {
       name: "Automobile Reviews",
       icon: Car,
-      stats: "1.8M+ Views",
-      brands: "KIA, Suzuki, Jawa, Honda BigWing, Ather, Harley-Davidson, Toyota, TVS, OM TVS",
-      details: "Cinematic test drives, dealer showroom reviews, and local automobile fest coverages crafted for maximum torque on social feeds.",
+      stat: pillarStat("automobile"),
+      brands: ["KIA (Shanvi Kia)", "Toyota", "Tata Motors", "Maruti Suzuki", "Raju Suzuki", "Midnapore Suzuki", "TVS Midnapore", "OM TVS", "Srija TVS", "RK Bajaj", "Honda BigWing", "Triumph", "Ather"],
+      details:
+        "Cinematic test drives, dealer showroom reviews, and local automobile fest coverage crafted for maximum torque on social feeds.",
     },
     {
       name: "Food Promotions",
       icon: Flame,
-      stats: "+250% Footfall",
-      brands: "Bong Pizza, China Town, Charminar, Fire Kissed Shawarma",
-      details: "High-octane aesthetic food previews, taste tests, and custom coupon codes driving hundreds of hungry foodies directly to tables.",
+      stat: pillarStat("food"),
+      brands: ["Bong Pizza", "Fire Kissed", "Chixter Chicken", "Kabab Garden", "Maggie Zone", "The Sandwich Wallah", "Cake World", "San Food Plaza", "Cold Monk", "Lassi Day", "Bitter Sweet", "Food Studio"],
+      details:
+        "Aesthetic food previews, taste tests, and custom offers that bring hungry foodies straight to the table.",
     },
     {
       name: "Events & Festivals",
       icon: Sparkles,
-      stats: "30K+ Tickets",
-      brands: "Kharagpur Youth Festival, Local Fests",
-      details: "Pre-event buzz generation, live event hosting, direct interactive crowd interviews, and stunning after-movies.",
+      stat: pillarStat("events"),
+      partnersLabel: "Highlights",
+      brands: ["Durga Puja 2024", "KGP Ravan Dahan 2024", "Spring Fest 2023", "Kshitij", "S F Theme Launch", "Rally"],
+      details:
+        "Pre-event buzz, live event hosting, interactive crowd interviews, and after-movies from Kharagpur's biggest festivals.",
     },
     {
       name: "Viral Reels",
       icon: Play,
-      stats: "4M+ Reach",
-      brands: "Trending Audios & Memes",
-      details: "Custom high-performing short-form video content leveraging the latest Instagram algorithms and trending audio loops.",
+      stat: pillarStat("viral"),
+      partnersLabel: "Themes",
+      brands: ["Kharagpur city life", "Medinipur", "Memes", "Trending audio"],
+      details:
+        "High-performing short-form city, meme and trend reels that keep the page growing and reaching new audiences.",
     },
     {
       name: "Education Promotions",
       icon: GraduationCap,
-      stats: "450K+ Students",
-      brands: "Physics Wallah, Aakash Institute, Don Bosco",
-      details: "Localized coaching drive walk-throughs, study motivation reels, campus updates, and educational campaign showcases.",
+      stat: pillarStat("education"),
+      brands: ["Aakash Institute", "Physics Wallah", "Arka Jain University", "Learnet Institute", "ICA", "Don Bosco School", "My Chhota School", "Sadatpur Private ITI", "Judo Training"],
+      details:
+        "Coaching centre walk-throughs, admission drives, campus updates, and educational campaign showcases.",
     },
     {
       name: "Restaurant Features",
       icon: Utensils,
-      stats: "22+ Cafes",
-      brands: "Local Paschim Midnapore Diners",
-      details: "Immersive cafe ambiance tours, signature menu spotlights, and kitchen reveals that connect local restaurants with active foodies.",
+      stat: pillarStat("restaurant"),
+      brands: ["Wonder Country Club & Resort", "Resort Paradise", "Sibani Resort", "Hotel Dream Inn", "Hotel Shaan", "Charminar", "China Town", "Saffron", "ZamZam", "The Little India", "Veg Cafe"],
+      details:
+        "Immersive cafe and resort tours, signature menu spotlights, and kitchen reveals that connect local restaurants with active foodies.",
     },
     {
       name: "Local Business Marketing",
       icon: Megaphone,
-      stats: "120+ Partners",
-      brands: "Mobile Bazar, Fashion Avenue, Local Shops",
-      details: "Geo-targeted paschim midnapore campaigns, store launch coverages, and product showcases optimized for local search.",
+      stat: pillarStat("local"),
+      brands: ["Samsung Exclusive Store", "Mobile Bazaar", "Sen Technology", "Fashion Avenue", "JS Mini Mall", "Bazar Starts 99", "Tijarat 99 Shop", "National Decor", "Wall Art Wallpapers", "Fitlab Studio", "Das Tattoo", "Ganesh Art Tattoo", "Tumble Dry", "Clear Dekho", "Alice Opticians", "Khosla"],
+      details:
+        "Store launches, product showcases, and geo-targeted Paschim Midnapore campaigns for local shops and services.",
     },
   ];
   const values = [
@@ -103,13 +143,37 @@ export function About() {
     },
   ];
 
+  // Real milestones from the account's post history on Meta (likes are exact Meta counts).
+  // The 2026 entry uses live numbers.
+  const followers =
+    typeof stats?.followersCount === "number" ? stats.followersCount.toLocaleString("en-IN") : null;
+  const reels = typeof stats?.reelsCount === "number" ? stats.reelsCount.toLocaleString("en-IN") : null;
   const milestones = [
-    { year: "2021", achievement: "Launched @the_kharagpur_wala_ brand" },
-    { year: "2022", achievement: "Reached 5K+ active followers & did first local cafe promotion" },
-    { year: "2023", achievement: "Expanded to 15K+ followers with viral local memes & food review reels" },
-    { year: "2024", achievement: "Completed 300+ collaborations and generated 2M+ organic reach" },
-    { year: "2025", achievement: "Grew to 23K+ followers and Paschim Midnapore's leading blogger milestone" },
-    { year: "2026", achievement: "Crossed 600+ brand integrations and launched our campaign analytics platform" },
+    {
+      year: "2023",
+      title: "The page goes live",
+      achievement:
+        "First reels celebrating Kharagpur (“Apne shehar ki toh baat hi alag hai”), Spring Fest coverage, and our first Durga Puja series.",
+    },
+    {
+      year: "2024",
+      title: "The breakout year",
+      achievement:
+        "Our Jagannath Rath Yatra reel hit 167K likes, our biggest ever. First brand partnerships with Swiggy, Zudio, TVS, KIA, Samsung and Wonder Country Club.",
+    },
+    {
+      year: "2025",
+      title: "1 million likes in a year",
+      achievement:
+        "333 posts and over 1M likes in a single year. Education partners Aakash Institute and Arka Jain University joined, alongside Suzuki and Toyota.",
+    },
+    {
+      year: "2026",
+      title: "Kharagpur’s go-to creator",
+      achievement: `Our busiest month ever in October (57 posts). Physics Wallah and Learnet joined${
+        reels ? `, and we passed ${reels} paid collaborations` : ""
+      }${followers ? ` with ${followers} followers today` : ""}.`,
+    },
   ];
 
   return (
@@ -200,7 +264,9 @@ export function About() {
 
           <div className="max-w-5xl mx-auto">
             {/* Highlights (Horizontally scrollable on mobile, grid on desktop) */}
-            <div className="flex overflow-x-auto no-scrollbar md:grid md:grid-cols-8 gap-4 md:gap-6 mb-16 pb-4 -mx-4 px-4 md:mx-0 md:px-0 scroll-smooth">
+            {/* Scrolls sideways on phones; extra padding (offset by negative margin) gives the
+                selected bubble's glow room so the scroll box doesn't clip it. Desktop doesn't scroll. */}
+            <div className="flex overflow-x-auto no-scrollbar md:grid md:grid-cols-8 md:overflow-visible gap-4 md:gap-6 mb-12 -mx-4 px-6 py-8 -my-4 md:mx-0 md:px-0 scroll-smooth">
               {highlights.map((hl, idx) => {
                 const isSelected = activeHighlight === idx;
                 return (
@@ -249,8 +315,10 @@ export function About() {
                       {highlights[activeHighlight].details}
                     </p>
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="text-xs text-gray-500 font-semibold uppercase tracking-wider">Key Partners:</span>
-                      {highlights[activeHighlight].brands.split(", ").map((brand, bidx) => (
+                      <span className="text-xs text-gray-500 font-semibold uppercase tracking-wider">
+                        {highlights[activeHighlight].partnersLabel ?? "Key Partners"}:
+                      </span>
+                      {highlights[activeHighlight].brands.map((brand, bidx) => (
                         <span key={bidx} className="px-3 py-1 rounded-full glass-light text-xs font-medium text-gray-300">
                           {brand}
                         </span>
@@ -261,12 +329,24 @@ export function About() {
                     <div className="w-12 h-12 rounded-full bg-pink-500/20 text-pink-400 flex items-center justify-center mb-3">
                       <TrendingUp size={24} />
                     </div>
-                    <div className="text-3xl font-extrabold text-white mb-1">
-                      {highlights[activeHighlight].stats}
-                    </div>
-                    <div className="text-xs text-gray-500 font-semibold tracking-widest uppercase">
-                      Campaign Metrics
-                    </div>
+                    {highlights[activeHighlight].stat ? (
+                      <>
+                        <div className="text-4xl font-extrabold text-white mb-1 tabular-nums">
+                          {highlights[activeHighlight].stat!.value}
+                        </div>
+                        <div className="text-xs text-gray-400 font-semibold tracking-widest uppercase">
+                          {highlights[activeHighlight].stat!.label}
+                        </div>
+                        {highlights[activeHighlight].stat!.detail && (
+                          <div className="mt-3 text-sm text-gray-400 tabular-nums">
+                            {highlights[activeHighlight].stat!.detail}
+                          </div>
+                        )}
+                        <div className="mt-3 text-[11px] text-gray-500">Live from Instagram</div>
+                      </>
+                    ) : (
+                      <div className="text-sm text-gray-400">Live numbers are syncing from Instagram.</div>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -395,6 +475,7 @@ export function About() {
                   <div className={`w-full md:w-1/2 ${index % 2 === 0 ? "text-left md:text-right" : "text-left"}`}>
                     <div className="glass-light rounded-xl p-6 inline-block text-left">
                       <div className="text-3xl text-gradient mb-2">{milestone.year}</div>
+                      <div className="text-lg font-semibold text-white mb-1">{milestone.title}</div>
                       <div className="text-gray-300">{milestone.achievement}</div>
                     </div>
                   </div>

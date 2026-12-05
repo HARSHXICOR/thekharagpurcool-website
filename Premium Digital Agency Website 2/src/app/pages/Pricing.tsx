@@ -1,6 +1,6 @@
 "use client";
 
-import { PublicPricingPlan } from "@/lib/content";
+import type { PricingAddon, PricingFaq, PublicPricingPlan } from "@/lib/content";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { Check, X, ArrowRight, Sparkles, Zap, Crown, Rocket } from "lucide-react";
@@ -47,18 +47,12 @@ function parseDecimal(val: any): number {
 
 type PricingProps = {
   plans: PublicPricingPlan[];
+  addons: PricingAddon[];
+  faqs: PricingFaq[];
 };
 
-export function Pricing({ plans }: PricingProps) {
+export function Pricing({ plans, addons, faqs }: PricingProps) {
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
-
-  const addons = [
-    { name: "Extra Instagram Story shoutout", price: "₹999 / story" },
-    { name: "Cinematic Food/Cafe Shoot (no review)", price: "₹4,999 / shoot" },
-    { name: "Meme Marketing Post creation", price: "₹1,999 / meme" },
-    { name: "Cross-promotion on partner accounts", price: "₹2,499 / post" },
-    { name: "Dedicated dashboard setup & metrics audit", price: "₹2,999 one-time" },
-  ];
 
   return (
     <div className="min-h-screen">
@@ -115,7 +109,7 @@ export function Pricing({ plans }: PricingProps) {
       {/* Pricing Cards */}
       <section className="pb-24">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
+          <div className="flex flex-wrap justify-center gap-6 max-w-7xl mx-auto">
             {plans.map((plan, index) => {
               const Icon = planIcons[index % planIcons.length];
               const color = planColors[index % planColors.length];
@@ -133,7 +127,7 @@ export function Pricing({ plans }: PricingProps) {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: index * 0.1 }}
-                  className={`glass rounded-3xl p-8 relative ${
+                  className={`glass rounded-3xl p-8 relative w-full md:w-[calc(50%-12px)] lg:w-[calc(25%-18px)] ${
                     plan.isFeatured ? "ring-2 ring-teal-500 scale-105" : ""
                   }`}
                 >
@@ -206,87 +200,70 @@ export function Pricing({ plans }: PricingProps) {
       </section>
 
       {/* Add-ons */}
-      <section className="py-24">
-        <div className="container mx-auto px-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="max-w-4xl mx-auto"
-          >
-            <h2 className="text-4xl md:text-5xl mb-4 text-center">
-              Optional <span className="text-gradient">Add-ons</span>
-            </h2>
-            <p className="text-xl text-gray-400 text-center mb-12">
-              Enhance any plan with these premium services
-            </p>
-
-            <div className="glass rounded-3xl p-8">
-              <div className="space-y-4">
-                {addons.map((addon, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -20 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: index * 0.05 }}
-                    className="flex items-center justify-between py-4 border-b border-white/10 last:border-0"
-                  >
-                    <span className="text-gray-300">{addon.name}</span>
-                    <span className="text-white">{addon.price}</span>
-                  </motion.div>
-                ))}
+      {addons.length > 0 && (
+        <section className="py-24">
+          <div className="container mx-auto px-4">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              className="max-w-4xl mx-auto"
+            >
+              <h2 className="text-4xl md:text-5xl mb-4 text-center">
+                Optional <span className="text-gradient">Add-ons</span>
+              </h2>
+              <p className="text-xl text-gray-400 text-center mb-12">
+                Enhance any plan with these premium services
+              </p>
+  
+              <div className="glass rounded-3xl p-8">
+                <div className="space-y-4">
+                  {addons.map((addon, index) => (
+                    <motion.div
+                      key={index}
+                      initial={{ opacity: 0, x: -20 }}
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={{ once: true }}
+                      transition={{ delay: index * 0.05 }}
+                      className="flex items-center justify-between py-4 border-b border-white/10 last:border-0"
+                    >
+                      <span className="text-gray-300">{addon.name}</span>
+                      <span className="text-white">{addon.priceLabel}</span>
+                    </motion.div>
+                  ))}
+                </div>
               </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
+            </motion.div>
+          </div>
+        </section>
+      )}
 
       {/* FAQ */}
-      <section className="py-24">
-        <div className="container mx-auto px-4">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="max-w-3xl mx-auto"
-          >
-            <h2 className="text-4xl md:text-5xl mb-12 text-center">
-              Pricing <span className="text-gradient">FAQs</span>
-            </h2>
-
-            <div className="space-y-4">
-              {[
-                {
-                  q: "Can I cancel anytime?",
-                  a: "Yes! All plans are month-to-month with no long-term contracts. Cancel anytime with 30 days notice.",
-                },
-                {
-                  q: "What payment methods do you accept?",
-                  a: "We accept all major credit cards, bank transfers, and UPI payments.",
-                },
-                {
-                  q: "Do you offer refunds?",
-                  a: "We offer a 14-day money-back guarantee on all plans. If you're not satisfied, we'll refund your first payment.",
-                },
-                {
-                  q: "Can I switch plans later?",
-                  a: "Absolutely! You can upgrade or downgrade your plan at any time. Changes take effect on your next billing cycle.",
-                },
-                {
-                  q: "Is there a setup fee?",
-                  a: "No setup fees on any plan. What you see is what you pay.",
-                },
-              ].map((faq, index) => (
-                <div key={index} className="glass-light rounded-2xl p-6">
-                  <h3 className="text-lg mb-2">{faq.q}</h3>
-                  <p className="text-gray-400">{faq.a}</p>
-                </div>
-              ))}
-            </div>
-          </motion.div>
-        </div>
-      </section>
+      {faqs.length > 0 && (
+        <section className="py-24">
+          <div className="container mx-auto px-4">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              className="max-w-3xl mx-auto"
+            >
+              <h2 className="text-4xl md:text-5xl mb-12 text-center">
+                Pricing <span className="text-gradient">FAQs</span>
+              </h2>
+  
+              <div className="space-y-4">
+                {faqs.map((faq, index) => (
+                  <div key={faq.id ?? index} className="glass-light rounded-2xl p-6">
+                    <h3 className="text-lg mb-2">{faq.question}</h3>
+                    <p className="text-gray-400 whitespace-pre-line">{faq.answer}</p>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </div>
+        </section>
+      )}
 
       {/* CTA */}
       <section className="py-24">

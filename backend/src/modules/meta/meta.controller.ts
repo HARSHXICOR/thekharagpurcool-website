@@ -9,18 +9,73 @@ import {
   Body,
   UseGuards,
   ForbiddenException,
+  ParseUUIDPipe,
   Res,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
 import * as express from 'express';
 import { MetaService } from './meta.service';
+import { FacebookPageService } from './facebook-page.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { OrgMembershipGuard } from '../auth/guards/org-membership.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('meta')
 export class MetaController {
-  constructor(private readonly metaService: MetaService) {}
+  constructor(
+    private readonly metaService: MetaService,
+    private readonly facebookPages: FacebookPageService,
+  ) {}
+
+  /** Facebook Login link that attaches the Facebook Page linked to this Instagram account. Admins only. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('accounts/:id/facebook/connect-url')
+  async getFacebookConnectUrl(
+    @Param('id', ParseUUIDPipe) id: string,
+    @GetUser() user: any,
+  ) {
+    await this.metaService.assertCanViewAccount(user, id);
+    const account = await this.metaService.getProfile(id);
+    const state = this.metaService.createState(
+      account.organizationId,
+      user.id,
+      id,
+    );
+    return { url: this.facebookPages.getConnectUrl(state) };
+  }
+
+  @Public()
+  @Get('facebook/callback')
+  async handleFacebookCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Res() res: express.Response,
+  ) {
+    const frontendOrigin =
+      process.env.FRONTEND_ORIGIN || 'https://thekharagpurcool.vercel.app';
+    const target = new URL('/dashboard', frontendOrigin);
+    if (!code || !state) {
+      target.searchParams.set('facebook_error', 'cancelled');
+      return res.redirect(target.toString());
+    }
+    try {
+      const { accountId } = this.metaService.verifyState(state);
+      if (!accountId) {
+        throw new Error('Invalid state parameter.');
+      }
+      const result = await this.facebookPages.handleCallback(code, accountId);
+      target.searchParams.set('facebook_connected', result.pageName);
+    } catch (error) {
+      target.searchParams.set(
+        'facebook_error',
+        error instanceof Error ? error.message : 'Facebook connection failed.',
+      );
+    }
+    return res.redirect(target.toString());
+  }
 
   @UseGuards(JwtAuthGuard)
   @Get('connect-url')
@@ -35,13 +90,15 @@ export class MetaController {
 
     // Tenant check
     if (user.defaultRole === 'client_user') {
-      const belongs = user.memberships.some((m: any) => m.organizationId === orgId);
+      const belongs = user.memberships.some(
+        (m: any) => m.organizationId === orgId,
+      );
       if (!belongs) {
         throw new ForbiddenException('Access denied.');
       }
     }
 
-    const url = await this.metaService.getConnectUrl(orgId, userId);
+    const url = this.metaService.getConnectUrl(orgId, userId);
     return { url };
   }
 
@@ -53,26 +110,52 @@ export class MetaController {
     @Res() res: express.Response,
   ) {
     if (!code || !state) {
-      throw new ForbiddenException('Missing code or state parameters from callback.');
+      // User cancelled on Instagram, or the request didn't come from Meta.
+      const frontendOrigin =
+        process.env.FRONTEND_ORIGIN || 'https://thekharagpurcool.vercel.app';
+      return res.redirect(
+        `${frontendOrigin}/dashboard?instagram_error=cancelled`,
+      );
     }
-    const account = await this.metaService.handleCallback(code, state);
-    const frontendOrigin = process.env.FRONTEND_ORIGIN || 'https://thekharagpurcool.vercel.app';
-    return res.redirect(`${frontendOrigin}/dashboard?connected=true&username=${account.username}`);
+    const frontendOrigin =
+      process.env.FRONTEND_ORIGIN || 'https://thekharagpurcool.vercel.app';
+    const target = new URL('/dashboard', frontendOrigin);
+    try {
+      const account = await this.metaService.handleCallback(code, state);
+      target.searchParams.set('connected', 'true');
+      target.searchParams.set('username', account.username);
+    } catch (error) {
+      // Send the user back to the dashboard with a readable reason instead of a raw JSON error page.
+      target.searchParams.set(
+        'instagram_error',
+        error instanceof Error ? error.message : 'Instagram connection failed.',
+      );
+    }
+    return res.redirect(target.toString());
+  }
+
+  /** Public: the agency's latest Instagram posts and reels for the portfolio page. */
+  @Public()
+  @Get('portfolio')
+  async getPortfolio(@Query('limit') limit?: string) {
+    const parsed = Number.parseInt(limit ?? '', 10);
+    return this.metaService.getPortfolioMedia(
+      Number.isFinite(parsed) ? parsed : undefined,
+    );
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('accounts')
-  async listAccounts(
-    @Query('orgId') orgId: string,
-    @GetUser() user: any,
-  ) {
+  async listAccounts(@Query('orgId') orgId: string, @GetUser() user: any) {
     if (!orgId) {
       throw new ForbiddenException('orgId query parameter is required.');
     }
 
     // Tenant check
     if (user.defaultRole === 'client_user') {
-      const belongs = user.memberships.some((m: any) => m.organizationId === orgId);
+      const belongs = user.memberships.some(
+        (m: any) => m.organizationId === orgId,
+      );
       if (!belongs) {
         throw new ForbiddenException('Access denied.');
       }
@@ -83,25 +166,38 @@ export class MetaController {
 
   @UseGuards(JwtAuthGuard)
   @Get('accounts/:id/profile')
-  async getProfile(@Param('id') id: string) {
+  async getProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @GetUser() user: any,
+  ) {
+    await this.metaService.assertCanViewAccount(user, id);
     return this.metaService.getProfile(id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('accounts/:id/media')
-  async getMedia(@Param('id') id: string) {
+  async getMedia(@Param('id', ParseUUIDPipe) id: string, @GetUser() user: any) {
+    await this.metaService.assertCanViewAccount(user, id);
     return this.metaService.getMedia(id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('accounts/:id/demographics')
-  async getDemographics(@Param('id') id: string) {
+  async getDemographics(
+    @Param('id', ParseUUIDPipe) id: string,
+    @GetUser() user: any,
+  ) {
+    await this.metaService.assertCanViewAccount(user, id);
     return this.metaService.getDemographics(id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('accounts/:id/follower-growth')
-  async getFollowerGrowth(@Param('id') id: string) {
+  async getFollowerGrowth(
+    @Param('id', ParseUUIDPipe) id: string,
+    @GetUser() user: any,
+  ) {
+    await this.metaService.assertCanViewAccount(user, id);
     return this.metaService.getFollowerGrowth(id);
   }
 
@@ -113,8 +209,8 @@ export class MetaController {
     @Query('hub.challenge') challenge: string,
     @Res() res: express.Response,
   ) {
-    const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN || 'my-secure-verify-token';
-    if (mode === 'subscribe' && token === verifyToken) {
+    const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
+    if (verifyToken && mode === 'subscribe' && token === verifyToken) {
       console.log('Meta webhook verification successful.');
       return res.status(200).send(challenge);
     } else {
@@ -130,29 +226,29 @@ export class MetaController {
     @Req() req: any,
     @Res() res: express.Response,
   ) {
-    const appSecret = process.env.META_APP_SECRET || 'mock-meta-app-secret';
-
-    if (signature && req.rawBody) {
-      const crypto = require('crypto');
-      const parts = signature.split('=');
-      if (parts.length === 2 && parts[0] === 'sha256') {
-        const signatureHash = parts[1];
-        const expectedHash = crypto
-          .createHmac('sha256', appSecret)
-          .update(req.rawBody)
-          .digest('hex');
-
-        const sigBuffer = Buffer.from(signatureHash, 'hex');
-        const expectedBuffer = Buffer.from(expectedHash, 'hex');
-
-        if (sigBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(sigBuffer, expectedBuffer)) {
-          console.error('Meta webhook signature validation failed.');
-          return res.status(401).send('Signature verification failed.');
-        }
-      }
+    const appSecret = process.env.META_APP_SECRET;
+    const [scheme, signatureHash] = (signature || '').split('=');
+    if (!appSecret || scheme !== 'sha256' || !signatureHash || !req.rawBody) {
+      return res.status(401).send('Signature verification failed.');
     }
 
-    console.log('Received Meta Webhook Event Notification:', JSON.stringify(req.body, null, 2));
+    const expectedHash = crypto
+      .createHmac('sha256', appSecret)
+      .update(req.rawBody)
+      .digest('hex');
+    const sigBuffer = Buffer.from(signatureHash, 'hex');
+    const expectedBuffer = Buffer.from(expectedHash, 'hex');
+    if (
+      sigBuffer.length !== expectedBuffer.length ||
+      !crypto.timingSafeEqual(sigBuffer, expectedBuffer)
+    ) {
+      return res.status(401).send('Signature verification failed.');
+    }
+
+    console.log(
+      'Received Meta Webhook Event Notification:',
+      JSON.stringify(req.body, null, 2),
+    );
 
     return res.status(200).send('EVENT_RECEIVED');
   }

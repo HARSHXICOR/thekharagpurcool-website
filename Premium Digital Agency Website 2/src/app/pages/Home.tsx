@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  InstagramStats,
   PublicCaseStudy,
   PublicService,
   PublicTestimonial,
@@ -17,17 +18,18 @@ type HomeProps = {
   services: PublicService[];
   caseStudies: PublicCaseStudy[];
   testimonials: PublicTestimonial[];
+  instagramStats: InstagramStats | null;
 };
 
-export function Home({ services, caseStudies, testimonials }: HomeProps) {
+export function Home({ services, caseStudies, testimonials, instagramStats }: HomeProps) {
   return (
     <div className="overflow-hidden">
-      <HeroSection />
+      <HeroSection stats={instagramStats} />
       <BrandShowcase />
-      <StatsSection />
+      <StatsSection stats={instagramStats} />
       <ServicesGrid services={services} />
       <CaseStudyCarousel caseStudies={caseStudies} />
-      <TestimonialsSection testimonials={testimonials} />
+      <TestimonialsSection testimonials={testimonials} stats={instagramStats} />
       <CTASection />
     </div>
   );

@@ -1,15 +1,28 @@
 import { MetadataRoute } from "next";
+import { getPublicBlogPosts, fallbackBlogPosts } from "@/lib/content";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://thekharagpurwala.com";
 
   // Static core routes
-  const routes = ["", "/about", "/services", "/portfolio", "/pricing", "/blog", "/contact"].map((route) => ({
+  const routes = ["", "/about", "/services", "/portfolio", "/pricing", "/blog", "/contact", "/privacy", "/terms"].map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date(),
     changeFrequency: "weekly" as const,
-    priority: route === "" ? 1.0 : 0.8,
+    priority: route === "" ? 1.0 : route === "/privacy" || route === "/terms" ? 0.3 : 0.8,
   }));
 
-  return routes;
+  // Published blog articles (skip static fallback posts, which have no article page)
+  const posts = await getPublicBlogPosts();
+  const blogRoutes =
+    posts === fallbackBlogPosts
+      ? []
+      : posts.map((post) => ({
+          url: `${baseUrl}/blog/${post.slug}`,
+          lastModified: post.publishedAt ? new Date(post.publishedAt) : new Date(),
+          changeFrequency: "monthly" as const,
+          priority: 0.6,
+        }));
+
+  return [...routes, ...blogRoutes];
 }

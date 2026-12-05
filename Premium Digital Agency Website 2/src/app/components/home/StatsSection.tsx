@@ -1,8 +1,11 @@
 import { motion, useMotionValue, useSpring, useInView } from "motion/react";
 import { useEffect, useRef } from "react";
-import { TrendingUp, Users, Target, Award } from "lucide-react";
+import { Eye, Users, Clapperboard, LayoutGrid } from "lucide-react";
+import type { InstagramStats } from "@/lib/content";
+import { formatCompact } from "@/lib/format";
 
-function AnimatedCounter({ value, suffix = "" }: { value: number; suffix?: string }) {
+/** Counts up to the real value once on screen; the final text is the compact real number. */
+function AnimatedCounter({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const motionValue = useMotionValue(0);
   const springValue = useSpring(motionValue, { duration: 2000 });
@@ -14,47 +17,32 @@ function AnimatedCounter({ value, suffix = "" }: { value: number; suffix?: strin
     }
   }, [isInView, motionValue, value]);
 
-  useEffect(() => {
-    springValue.on("change", (latest) => {
-      if (ref.current) {
-        ref.current.textContent = Math.floor(latest).toLocaleString() + suffix;
-      }
-    });
-  }, [springValue, suffix]);
+  useEffect(
+    () =>
+      springValue.on("change", (latest) => {
+        if (ref.current) {
+          ref.current.textContent = formatCompact(Math.round(latest));
+        }
+      }),
+    [springValue],
+  );
 
-  return <span ref={ref}>0{suffix}</span>;
+  return (
+    <>
+      <span ref={ref} aria-hidden="true">0</span>
+      <span className="sr-only">{value.toLocaleString("en-IN")}</span>
+    </>
+  );
 }
 
-export function StatsSection() {
-  const stats = [
-    {
-      icon: TrendingUp,
-      value: 4,
-      suffix: "M+",
-      label: "Organic Reach",
-      color: "text-purple-400",
-    },
-    {
-      icon: Users,
-      value: 23,
-      suffix: "K+",
-      label: "Active Followers",
-      color: "text-teal-400",
-    },
-    {
-      icon: Target,
-      value: 600,
-      suffix: "+",
-      label: "Paid Collaborations",
-      color: "text-yellow-400",
-    },
-    {
-      icon: Award,
-      value: 750,
-      suffix: "+",
-      label: "Content Posts",
-      color: "text-pink-400",
-    },
+export function StatsSection({ stats }: { stats: InstagramStats | null }) {
+  // Every number comes from the Meta API via the backend's hourly sync; "—" when unavailable.
+  const cards = [
+    { icon: Eye, value: stats?.views30d ?? null, label: "Organic Reach", color: "text-purple-400" },
+    { icon: Users, value: stats?.followersCount ?? null, label: "Active Followers", color: "text-teal-400" },
+    // Every reel is a paid collaboration, so this is the all-time reel count from Meta.
+    { icon: Clapperboard, value: stats?.reelsCount ?? null, label: "Paid Collaborations", color: "text-yellow-400" },
+    { icon: LayoutGrid, value: stats?.mediaCount ?? null, label: "Content Posts", color: "text-pink-400" },
   ];
 
   return (
@@ -71,12 +59,14 @@ export function StatsSection() {
             Growth That <span className="text-gradient">Speaks Numbers</span>
           </h2>
           <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-            Real results from real campaigns. Here's what we've achieved for our clients.
+            {stats?.username
+              ? `Live from @${stats.username} on Instagram, updated hourly from Meta.`
+              : "Live numbers from our Instagram, updated hourly from Meta."}
           </p>
         </motion.div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {stats.map((stat, index) => (
+          {cards.map((stat, index) => (
             <motion.div
               key={index}
               initial={{ opacity: 0, y: 20 }}
@@ -90,7 +80,7 @@ export function StatsSection() {
                 <stat.icon size={32} />
               </div>
               <div className="text-4xl md:text-5xl mb-2">
-                <AnimatedCounter value={stat.value} suffix={stat.suffix} />
+                {stat.value !== null ? <AnimatedCounter value={stat.value} /> : "—"}
               </div>
               <div className="text-gray-400">{stat.label}</div>
             </motion.div>

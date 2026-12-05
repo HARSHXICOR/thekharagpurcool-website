@@ -1,4 +1,5 @@
 import {
+  getInstagramStats,
   getPublicCaseStudies,
   getPublicServices,
   getPublicTestimonials,
@@ -6,10 +7,11 @@ import {
 import { Home } from "./pages/Home";
 
 export default async function Page() {
-  const [services, caseStudies, testimonials] = await Promise.all([
+  const [services, caseStudies, testimonials, instagramStats] = await Promise.all([
     getPublicServices(),
     getPublicCaseStudies(),
     getPublicTestimonials(),
+    getInstagramStats(),
   ]);
 
   return (
@@ -17,6 +19,7 @@ export default async function Page() {
       services={services}
       caseStudies={caseStudies}
       testimonials={testimonials}
+      instagramStats={instagramStats}
     />
   );
 }
