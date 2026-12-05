@@ -405,9 +405,16 @@ export function Dashboard() {
     });
 
 
+  const formatNumber = (num: number) => {
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
+    if (num >= 1000) return (num / 1000).toFixed(1) + "K";
+    return num.toString();
+  };
+
   const getCategoryImpact = () => {
     const categories = {
       Automobile: {
+        pillars: ["automobile"],
         title: "Automobile Promotions",
         count: 0,
         reach: 0,
@@ -419,6 +426,7 @@ export function Dashboard() {
         details: "Cinematic test-drives, ride reels, and dealership walkthroughs for TVS, KIA, Suzuki, Jawa, Honda BigWing & Harley-Davidson."
       },
       Education: {
+        pillars: ["education"],
         title: "Education Campaigns",
         count: 0,
         reach: 0,
@@ -430,6 +438,7 @@ export function Dashboard() {
         details: "Regional center launches, walk-throughs, student discount code promos, and motivational reels for Physics Wallah & Aakash Institute."
       },
       Food: {
+        pillars: ["restaurant", "food"],
         title: "Cafe & Restaurant Reviews",
         count: 0,
         reach: 0,
@@ -441,6 +450,7 @@ export function Dashboard() {
         details: "Mouth-watering aesthetic food reviews, cafe ambiance tours, and customized coupon code activations for Swiggy, China Town & Bong Pizza."
       },
       Retail: {
+        pillars: ["local"],
         title: "Local Retail & Lifestyle",
         count: 0,
         reach: 0,
@@ -475,6 +485,35 @@ export function Dashboard() {
       }
     });
 
+    // Real numbers from Instagram: the daily sync sorts every post into a category by its caption.
+    const pillars = instagramAccount?.contentPillars as
+      | Record<string, { posts?: number; likes?: number; comments?: number }>
+      | null
+      | undefined;
+    if (pillars) {
+      return Object.values(categories).map((cat) => {
+        const totals = cat.pillars.reduce(
+          (sum, key) => ({
+            posts: sum.posts + (pillars[key]?.posts ?? 0),
+            likes: sum.likes + (pillars[key]?.likes ?? 0),
+            comments: sum.comments + (pillars[key]?.comments ?? 0),
+          }),
+          { posts: 0, likes: 0, comments: 0 },
+        );
+        return {
+          title: cat.title,
+          metric: `${formatNumber(totals.likes)} Likes`,
+          subMetric: `${totals.posts.toLocaleString("en-IN")} posts · ${formatNumber(totals.comments)} comments`,
+          growth: "Live",
+          metricLabel: "All time",
+          details: cat.details,
+          icon: cat.icon,
+          color: cat.color,
+          bgGlow: cat.bgGlow,
+        };
+      });
+    }
+
     return Object.values(categories).map((cat) => {
       let metricLabel = `${cat.count} Campaign${cat.count !== 1 ? "s" : ""}`;
       let growthLabel = "No active campaigns";
@@ -499,7 +538,9 @@ export function Dashboard() {
       return {
         title: cat.title,
         metric: metricLabel,
+        subMetric: null as string | null,
         growth: growthLabel,
+        metricLabel: "Aggregated Metrics",
         details: cat.details,
         icon: cat.icon,
         color: cat.color,
@@ -509,12 +550,6 @@ export function Dashboard() {
   };
 
   const categoryImpact = getCategoryImpact();
-
-  const formatNumber = (num: number) => {
-    if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
-    if (num >= 1000) return (num / 1000).toFixed(1) + "K";
-    return num.toString();
-  };
 
   // Views (30 days) = Instagram views + Facebook Page views, each straight from Meta.
   const instagramViews: number | null =
@@ -1066,7 +1101,7 @@ export function Dashboard() {
                   Category <span className="text-gradient">Campaign Impact</span>
                 </h2>
                 <p className="text-gray-400">
-                  Aggregated results and promotional efficiency by business category
+                  Posts, likes and comments on Instagram by business category
                 </p>
               </motion.div>
 
@@ -1111,8 +1146,11 @@ export function Dashboard() {
                       </div>
 
                       <div className="pt-4 border-t border-white/5 flex justify-between items-center mt-auto">
-                        <span className="text-xs text-gray-500 uppercase tracking-wider font-semibold">Aggregated Metrics</span>
-                        <span className={`text-lg font-extrabold ${item.color}`}>{item.metric}</span>
+                        <span className="text-xs text-gray-500 uppercase tracking-wider font-semibold mr-3">{item.metricLabel}</span>
+                        <span className="text-right">
+                          <span className={`block text-lg font-extrabold ${item.color}`}>{item.metric}</span>
+                          {item.subMetric && <span className="block text-xs text-gray-400 tabular-nums whitespace-nowrap">{item.subMetric}</span>}
+                        </span>
                       </div>
                     </motion.div>
                   );
