@@ -35,7 +35,7 @@ thekharagpurcool-website/ (Monorepo Root)
 │   ├── change_superadmin.js            # Secure production superadmin credentials update utility
 │   ├── package.json                    # Backend scripts & dependency lock
 │   └── tsconfig.json                   # TypeScript compiling parameters
-└── Premium Digital Agency Website 2/   # Next.js Frontend Web App
+└── website/                          # Next.js Frontend Web App
     ├── src/app/                        # Next.js App router pages, contexts, & server-side BFF proxy handlers
     ├── src/styles/                     # Theme variables, custom fonts, and webkit-autofill override stylesheets
     ├── package.json                    # Frontend scripts & dependencies
@@ -92,11 +92,11 @@ Ensure you have **Node.js (v20+)**, **PostgreSQL**, and **Redis** running locall
 
 ---
 
-### 2. Frontend Setup (`/Premium Digital Agency Website 2`)
+### 2. Frontend Setup (`/website`)
 
 1. **Navigate and Install:**
    ```bash
-   cd "../Premium Digital Agency Website 2"
+   cd ../website
    npm install
    ```
 2. **Environment Configuration:**
@@ -143,7 +143,7 @@ Ensure you have **Node.js (v20+)**, **PostgreSQL**, and **Redis** running locall
    * `NEXT_PUBLIC_BACKEND_API_URL` = `https://<your_backend_domain>.up.railway.app/api/v1`
 2. **Trigger Build:**
    ```bash
-   cd "Premium Digital Agency Website 2"
+   cd website
    vercel --prod
    ```
 
