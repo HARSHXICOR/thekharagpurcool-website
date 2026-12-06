@@ -45,6 +45,11 @@ const sections: LegalSection[] = [
             which we store only in a scrambled (hashed) form that we cannot read.
           </li>
           <li>
+            <strong>Sign in with Google:</strong> if you choose it, Google shares your name, email address, profile
+            picture and a Google account ID with us. We use them only to create and sign in to your account. We do not
+            get your Google password or any other Google data.
+          </li>
+          <li>
             <strong>Reviews:</strong> the star rating, comment and role you write, along with your name and business.
           </li>
           <li>
@@ -95,6 +100,10 @@ const sections: LegalSection[] = [
           </li>
           <li>
             <strong>Our website and database hosting providers</strong>, which store the site and its data.
+          </li>
+          <li>
+            <strong>Google</strong>: if you use Sign in with Google, Google confirms who you are and shares the details
+            listed above. Google&apos;s own privacy policy applies to your Google account.
           </li>
           <li>
             <strong>Meta (Instagram and Facebook)</strong>: we use Meta’s tools to show statistics and posts from our own

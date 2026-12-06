@@ -3,7 +3,9 @@ import {
   ConflictException,
   UnauthorizedException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
@@ -11,9 +13,12 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import type { User } from '@prisma/client';
 
 @Injectable()
 export class AuthService {
+  private readonly googleClient = new OAuth2Client();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -98,12 +103,88 @@ export class AuthService {
       throw new UnauthorizedException('User account is suspended or inactive.');
     }
 
-    // Create session
+    return this.issueSession(user, ip, userAgent, dto.deviceName, dto.deviceFingerprint);
+  }
+
+  /**
+   * Sign in with Google. Verifies the Google ID token (signature, expiry, issuer and that it
+   * was issued for our client ID), then finds or creates the user and starts a normal session.
+   */
+  async loginWithGoogle(credential: string, ip: string, userAgent: string, deviceName?: string) {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      throw new ServiceUnavailableException('Google sign-in is not set up yet.');
+    }
+
+    let payload: TokenPayload | undefined;
+    try {
+      const ticket = await this.googleClient.verifyIdToken({ idToken: credential, audience: clientId });
+      payload = ticket.getPayload();
+    } catch {
+      throw new UnauthorizedException('Google sign-in failed. Please try again.');
+    }
+    if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+      throw new UnauthorizedException('Your Google account email is not verified.');
+    }
+
+    const email = payload.email.toLowerCase();
+    let user = await this.prisma.user.findUnique({ where: { googleSub: payload.sub } });
+
+    if (!user) {
+      const existing = await this.prisma.user.findUnique({ where: { email } });
+      if (existing) {
+        // Link Google to an existing account only when Google is the authority for that
+        // address: a Gmail address or a Google Workspace domain (hd claim). Otherwise a
+        // Google account that merely lists the address could take the account over.
+        const googleOwnsEmail = email.endsWith('@gmail.com') || Boolean(payload.hd);
+        if (existing.googleSub || !googleOwnsEmail) {
+          throw new UnauthorizedException(
+            'An account with this email already exists. Please log in with your email and password.',
+          );
+        }
+        user = await this.prisma.user.update({
+          where: { id: existing.id },
+          data: {
+            googleSub: payload.sub,
+            emailVerifiedAt: existing.emailVerifiedAt ?? new Date(),
+            avatarUrl: existing.avatarUrl ?? payload.picture ?? null,
+          },
+        });
+      } else {
+        user = await this.prisma.user.create({
+          data: {
+            email,
+            googleSub: payload.sub,
+            fullName: (payload.name || email.split('@')[0]).slice(0, 120),
+            avatarUrl: payload.picture ?? null,
+            defaultRole: 'client_user',
+            status: 'active',
+            emailVerifiedAt: new Date(),
+          },
+        });
+      }
+    }
+
+    if (user.status !== 'active') {
+      throw new UnauthorizedException('User account is suspended or inactive.');
+    }
+
+    return this.issueSession(user, ip, userAgent, deviceName || 'Google sign-in');
+  }
+
+  /** Creates a session plus access and rotating refresh tokens for an authenticated user. */
+  private async issueSession(
+    user: User,
+    ip: string,
+    userAgent: string,
+    deviceName?: string,
+    deviceFingerprint?: string,
+  ) {
     const session = await this.prisma.session.create({
       data: {
         userId: user.id,
-        deviceName: dto.deviceName || 'Unknown Device',
-        deviceFingerprint: dto.deviceFingerprint,
+        deviceName: deviceName || 'Unknown Device',
+        deviceFingerprint,
         ip,
         userAgent,
         lastSeenAt: new Date(),
@@ -134,7 +215,7 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    const { passwordHash: _, ...userWithoutPassword } = user;
+    const { passwordHash: _, googleSub: __, ...userWithoutPassword } = user;
     return {
       user: userWithoutPassword,
       accessToken,

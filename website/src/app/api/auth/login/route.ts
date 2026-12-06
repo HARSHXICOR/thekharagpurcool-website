@@ -17,9 +17,17 @@ export async function POST(request: Request) {
     });
 
     if (!response.ok) {
+      // The backend answers with JSON ({ message, error, statusCode }); pass on just the message.
       const errorText = await response.text();
+      let message = errorText;
+      try {
+        const parsed = JSON.parse(errorText);
+        message = Array.isArray(parsed.message) ? parsed.message.join(" ") : parsed.message;
+      } catch {
+        // Not JSON: keep the text as it is.
+      }
       return NextResponse.json(
-        { message: errorText || "Invalid credentials" },
+        { message: message || "Invalid email or password." },
         { status: response.status }
       );
     }
