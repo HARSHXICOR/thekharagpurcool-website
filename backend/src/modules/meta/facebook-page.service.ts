@@ -148,6 +148,8 @@ export class FacebookPageService {
       limit: '100',
       access_token: longLived.access_token,
     });
+    // The app-scoped user ID is what Meta sends to our data deletion callback.
+    const me = await this.get<{ id?: string }>('me', { fields: 'id', access_token: longLived.access_token });
     const page = findPageForInstagram(pages.data ?? [], account.username);
     if (!page?.access_token) {
       throw new BadRequestException(
@@ -159,6 +161,7 @@ export class FacebookPageService {
     await this.prisma.instagramAccount.update({
       where: { id: account.id },
       data: {
+        facebookUserId: me.id ?? null,
         facebookPageId: page.id,
         facebookPageName: page.name ?? null,
         facebookPageTokenCiphertext: encrypted.ciphertext,

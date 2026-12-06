@@ -10,6 +10,9 @@ import {
   UseGuards,
   UnauthorizedException,
   ForbiddenException,
+  NotFoundException,
+  HttpCode,
+  HttpStatus,
   ParseUUIDPipe,
   Res,
 } from '@nestjs/common';
@@ -17,6 +20,7 @@ import * as crypto from 'crypto';
 import * as express from 'express';
 import { MetaService } from './meta.service';
 import { FacebookPageService } from './facebook-page.service';
+import { DataDeletionService, type DeletionKind, type DeletionPlatform } from './data-deletion.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -45,6 +49,7 @@ export class MetaController {
   constructor(
     private readonly metaService: MetaService,
     private readonly facebookPages: FacebookPageService,
+    private readonly dataDeletionService: DataDeletionService,
   ) {}
 
   /** Facebook Login link that attaches the Facebook Page linked to this Instagram account. Admins only. */
@@ -218,6 +223,42 @@ export class MetaController {
   ) {
     await this.metaService.assertCanViewAccount(user, id);
     return this.metaService.getFollowerGrowth(id);
+  }
+
+  /**
+   * Meta data deletion and deauthorize callbacks (set in the Meta app dashboard). Meta POSTs a
+   * form field signed_request; deletion answers with a status URL and confirmation code.
+   */
+  @Public()
+  @Post(':platform/data-deletion')
+  @HttpCode(HttpStatus.OK)
+  async dataDeletion(@Param('platform') platform: string, @Body('signed_request') signedRequest: string) {
+    return this.runDeletionCallback(platform, 'deletion', signedRequest);
+  }
+
+  @Public()
+  @Post(':platform/deauthorize')
+  @HttpCode(HttpStatus.OK)
+  async deauthorize(@Param('platform') platform: string, @Body('signed_request') signedRequest: string) {
+    await this.runDeletionCallback(platform, 'deauthorize', signedRequest);
+    return { success: true };
+  }
+
+  /** Public: status of a deletion request, by the confirmation code Meta showed the person. */
+  @Public()
+  @Get('data-deletion/:code')
+  async dataDeletionStatus(@Param('code') code: string) {
+    if (!/^[A-Za-z0-9]{6,32}$/.test(code)) {
+      throw new NotFoundException('No deletion request with this code.');
+    }
+    return this.dataDeletionService.getStatus(code);
+  }
+
+  private runDeletionCallback(platform: string, kind: DeletionKind, signedRequest: string) {
+    if (platform !== 'instagram' && platform !== 'facebook') {
+      throw new NotFoundException();
+    }
+    return this.dataDeletionService.handleCallback(platform as DeletionPlatform, kind, signedRequest);
   }
 
   @Public()

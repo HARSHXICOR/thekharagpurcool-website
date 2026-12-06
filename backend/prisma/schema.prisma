@@ -587,6 +587,8 @@ model InstagramAccount {
   followerHistoryAt                   DateTime?          @map("follower_history_at") @db.Timestamptz
 
   // Linked Facebook Page (Facebook Login), used for Facebook views of cross-posted content.
+  /// App-scoped Facebook user ID of whoever connected the Page; matches Meta's deletion callbacks.
+  facebookUserId                      String?            @map("facebook_user_id") @db.VarChar(64)
   facebookPageId                      String?            @map("facebook_page_id") @db.VarChar(64)
   facebookPageName                    String?            @map("facebook_page_name") @db.VarChar(160)
   facebookPageTokenCiphertext         String?            @map("facebook_page_token_ciphertext")
@@ -792,4 +794,21 @@ model BlogImage {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@map("blog_images")
+}
+
+/// Meta data deletion and deauthorize callbacks, kept as proof of deletion. Holds no personal data
+/// beyond the platform's own user ID.
+model DataDeletionRequest {
+  id               String    @id @default(uuid()) @db.Uuid
+  confirmationCode String    @unique @map("confirmation_code") @db.VarChar(32)
+  platform         String    @db.VarChar(20) // instagram, facebook
+  kind             String    @db.VarChar(20) // deletion, deauthorize
+  platformUserId   String    @map("platform_user_id") @db.VarChar(64)
+  status           String    @default("received") @db.VarChar(20) // received, completed
+  accountsAffected Int       @default(0) @map("accounts_affected")
+  requestedAt      DateTime  @default(now()) @map("requested_at") @db.Timestamptz
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz
+
+  @@index([platform, platformUserId])
+  @@map("data_deletion_requests")
 }
