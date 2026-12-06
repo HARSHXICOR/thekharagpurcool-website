@@ -141,6 +141,10 @@ const sections: LegalSection[] = [
         <li>Enquiries: for as long as needed to handle your request and any collaboration that follows, then deleted on request.</li>
         <li>Newsletter: until you unsubscribe or ask us to delete your address.</li>
         <li>Client accounts and reviews: while your account is active, or until you ask us to remove them.</li>
+        <li>
+          Connected Instagram accounts and Facebook Pages: while they stay connected. Removing our app from Instagram or
+          Facebook deletes this data automatically. See <a href="/data-deletion">Data Deletion</a>.
+        </li>
       </ul>
     ),
   },
@@ -159,6 +163,10 @@ const sections: LegalSection[] = [
         <p>
           Email {mail} from the address you used with us. We will reply within 30 days. If you are not satisfied with our
           reply, you can complain to the Data Protection Board of India.
+        </p>
+        <p>
+          To delete data from a connected Instagram account or Facebook Page, or to check on a deletion request, see our{" "}
+          <a href="/data-deletion">Data Deletion</a> page.
         </p>
       </>
     ),
