@@ -18,6 +18,7 @@ type AuthContextType = {
   accessToken: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (credential: string) => Promise<void>;
   logout: () => Promise<void>;
   fetchWithAuth: (url: string, options?: RequestInit) => Promise<Response>;
 };
@@ -114,6 +115,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  /** Signs in with the ID token Google Identity Services returned. */
+  const loginWithGoogle = async (credential: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Google sign-in failed. Please try again.");
+      }
+      setUser(data.user);
+      setAccessToken(data.accessToken);
+      scheduleRefresh(data.expiresIn || 900);
+      router.push("/dashboard");
+    } catch (error) {
+      handleLogoutCleanup();
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const logout = async () => {
     setIsLoading(true);
     try {
@@ -161,7 +187,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, isLoading, login, logout, fetchWithAuth }}>
+    <AuthContext.Provider value={{ user, accessToken, isLoading, login, loginWithGoogle, logout, fetchWithAuth }}>
       {children}
     </AuthContext.Provider>
   );

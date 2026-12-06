@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
+import { GoogleSignInButton } from "../components/auth/GoogleSignInButton";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { Lock, Mail, Sparkles, ArrowRight, User, Phone, Briefcase } from "lucide-react";
@@ -111,6 +112,8 @@ export default function SignupPage() {
           </div>
 
           {/* Form */}
+          <GoogleSignInButton context="signup" onError={setError} />
+
           <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
               <motion.div

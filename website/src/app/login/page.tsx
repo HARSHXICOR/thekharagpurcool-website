@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
+import { GoogleSignInButton } from "../components/auth/GoogleSignInButton";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { Lock, Mail, Sparkles, ArrowRight } from "lucide-react";
@@ -84,6 +85,8 @@ export default function LoginPage() {
           </div>
 
           {/* Form */}
+          <GoogleSignInButton context="signin" onError={setError} />
+
           <form onSubmit={handleSubmit} className="space-y-6">
             {showSuccessBanner && (
               <motion.div
