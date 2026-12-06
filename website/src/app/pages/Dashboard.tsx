@@ -186,6 +186,9 @@ export function Dashboard() {
       if (orgRes.ok) {
         const orgs = await orgRes.json();
         setOrganizations(orgs);
+        // Without an organisation of their own (e.g. a new Google sign-in), the dashboard
+        // shows the agency's own Instagram account.
+        let accountsQuery = "";
         if (orgs && orgs.length > 0) {
           // Look for an organization that has 'the_kharagpur_wala_' connected
           let defaultOrg = orgs[0];
@@ -213,8 +216,11 @@ export function Dashboard() {
           if (finalOrgId !== selectedOrgId) {
             setSelectedOrgId(finalOrgId);
           }
+          accountsQuery = `?orgId=${encodeURIComponent(finalOrgId)}`;
+        }
 
-          const accountsRes = await fetchWithAuth(`/api/meta/accounts?orgId=${finalOrgId}`);
+        {
+          const accountsRes = await fetchWithAuth(`/api/meta/accounts${accountsQuery}`);
           if (accountsRes.ok) {
             const accountsList = await accountsRes.json();
             if (accountsList && accountsList.length > 0) {

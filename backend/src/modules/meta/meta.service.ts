@@ -852,6 +852,11 @@ export class MetaService implements OnModuleInit, OnModuleDestroy {
     }
 
     // No account of their own yet: show the creator's connected profile (the agency account).
+    return this.listAgencyAccounts();
+  }
+
+  /** The agency's own connected Instagram account, shown to users without one of their own. */
+  async listAgencyAccounts() {
     return this.prisma.instagramAccount.findMany({
       where: {
         deletedAt: null,
@@ -872,6 +877,9 @@ export class MetaService implements OnModuleInit, OnModuleDestroy {
       const visible = await this.listAccounts(membership.organizationId);
       if (visible.some((account) => account.id === accountId)) return;
     }
+    // Every signed-in user may view the agency's own account (the default dashboard).
+    const agency = await this.listAgencyAccounts();
+    if (agency.some((account) => account.id === accountId)) return;
     throw new ForbiddenException('Access denied.');
   }
 

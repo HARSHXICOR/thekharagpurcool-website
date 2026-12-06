@@ -166,7 +166,8 @@ export class MetaController {
   @Get('accounts')
   async listAccounts(@Query('orgId') orgId: string, @GetUser() user: any) {
     if (!orgId) {
-      throw new ForbiddenException('orgId query parameter is required.');
+      // No organisation given: the agency's own account, the default dashboard for everyone.
+      return this.metaService.listAgencyAccounts();
     }
 
     // Tenant check
