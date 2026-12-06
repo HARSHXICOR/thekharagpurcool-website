@@ -1,7 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "../styles/index.css";
 import { Layout } from "./components/Layout";
 import { AuthProvider } from "./context/AuthContext";
+
+/** Dark browser chrome on mobile (address bar, overscroll area). */
+export const viewport: Viewport = {
+  themeColor: "#0a0a0f",
+  colorScheme: "dark",
+};
 
 export const metadata: Metadata = {
   title: "The Kharagpur Wala | Best Instagram Promotion & Creator Marketing in Kharagpur",

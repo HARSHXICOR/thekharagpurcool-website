@@ -134,7 +134,8 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background-color: #0a0a0f;
   }
 
   /**
@@ -144,6 +145,11 @@
 
   html {
     font-size: var(--font-size);
+    /* The site is dark-only. Paint the root dark too, so overscroll bounce and
+       the area behind the page never flash white, and form controls and
+       scrollbars use their dark style. */
+    background-color: #0a0a0f;
+    color-scheme: dark;
   }
 
   h1 {
