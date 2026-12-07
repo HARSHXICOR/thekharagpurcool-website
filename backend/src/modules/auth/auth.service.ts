@@ -263,6 +263,11 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token is expired.');
     }
 
+    // A suspended or removed user cannot keep a session alive.
+    if (dbToken.user.status !== 'active' || dbToken.user.deletedAt) {
+      throw new UnauthorizedException('User account is suspended or inactive.');
+    }
+
     // 2. Rotate the Refresh Token
     const rawRefreshToken = this.generateOpaqueToken();
     const newHash = this.hashToken(rawRefreshToken);
