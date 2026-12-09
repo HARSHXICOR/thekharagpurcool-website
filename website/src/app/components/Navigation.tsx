@@ -15,11 +15,12 @@ import {
   MessageSquareQuote,
   Tag,
   Mail,
+  UserCog,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import logoSmall from "../../imports/logo_small.png";
 import { useAuth } from "../context/AuthContext";
-import { isBlogAdmin, isPricingEditor } from "@/lib/roles";
+import { isBlogAdmin, isPricingEditor, isUserManager } from "@/lib/roles";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,6 +90,12 @@ export function Navigation() {
           label: "Pricing",
           icon: Tag,
           show: isPricingEditor(user.defaultRole),
+        },
+        {
+          path: "/admin/users",
+          label: "Team & Users",
+          icon: UserCog,
+          show: isUserManager(user.defaultRole),
         },
       ].filter((link) => link.show)
     : [];
